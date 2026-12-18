@@ -1,0 +1,122 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  // Extensionless imports resolve under both tsc (CommonJS) and Jest.
+  importFileExtension = ""
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output   = "ERD.md"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EventStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  PARTIALLY_FAILED
+  FAILED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  DEAD_LETTERED
+}
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apiKeys   ApiKey[]
+  endpoints WebhookEndpoint[]
+  events    WebhookEvent[]
+}
+
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  name       String
+  keyHash    String    @unique
+  keyPrefix  String
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model WebhookEndpoint {
+  id                      String    @id @default(uuid()) @db.Uuid
+  tenantId                String    @db.Uuid
+  url                     String
+  description             String?
+  eventTypes              String[]
+  isActive                Boolean   @default(true)
+  isProtectedDemo         Boolean   @default(false)
+  timeoutMs               Int       @default(10000)
+  rateLimitMax            Int?
+  rateLimitWindowMs       Int?
+  secret                  String
+  previousSecret          String?
+  previousSecretExpiresAt DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempts DeliveryAttempt[]
+
+  @@index([tenantId, isActive])
+}
+
+model WebhookEvent {
+  id             String      @id @default(uuid()) @db.Uuid
+  tenantId       String      @db.Uuid
+  eventType      String
+  payload        Json
+  idempotencyKey String?
+  status         EventStatus @default(PENDING)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempts DeliveryAttempt[]
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@index([tenantId, eventType])
+}
+
+model DeliveryAttempt {
+  id                  String         @id @default(uuid()) @db.Uuid
+  eventId             String         @db.Uuid
+  endpointId          String         @db.Uuid
+  attemptNumber       Int
+  status              DeliveryStatus @default(PENDING)
+  httpStatusCode      Int?
+  latencyMs           Int?
+  responseBodySnippet String?        @db.VarChar(2048)
+  errorMessage        String?
+  startedAt           DateTime       @default(now())
+  completedAt         DateTime?
+  createdAt           DateTime       @default(now())
+
+  event    WebhookEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, endpointId, attemptNumber])
+  @@index([endpointId, createdAt])
+  @@index([status, createdAt])
+}
