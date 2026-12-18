@@ -6,12 +6,11 @@ import {
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import { DeliveryQueue } from '../delivery/delivery.queue';
+import { enqueueBestEffort } from '../delivery/enqueue-best-effort';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { EventResponseDto } from './dto/event-response.dto';
-
-export const ENQUEUE_TIMEOUT_MS = 2000;
 
 export interface IngestResult {
   event: EventResponseDto;
@@ -102,7 +101,11 @@ export class EventsService {
       },
       include: { deliveries: { select: { id: true } } },
     });
-    await this.enqueue(event.deliveries.map(({ id }) => id));
+    await enqueueBestEffort(
+      this.queue,
+      event.deliveries.map(({ id }) => id),
+      this.logger,
+    );
 
     return {
       event: {
@@ -145,28 +148,5 @@ export class EventsService {
       },
       replayed: true,
     };
-  }
-
-  // The event is already committed: a queue outage must not fail the request.
-  // The reconciler picks the deliveries up later.
-  private async enqueue(deliveryIds: string[]): Promise<void> {
-    if (deliveryIds.length === 0) {
-      return;
-    }
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('timed out')),
-        ENQUEUE_TIMEOUT_MS,
-      );
-    });
-    try {
-      await Promise.race([this.queue.enqueue(deliveryIds), timeout]);
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Could not enqueue deliveries: ${reason}`);
-    } finally {
-      clearTimeout(timer);
-    }
   }
 }

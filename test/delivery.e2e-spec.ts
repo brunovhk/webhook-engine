@@ -46,6 +46,7 @@ describe('Event delivery (e2e)', () => {
   let receiverUrl: string;
   let appUrl: string;
   const received: Received[] = [];
+  let toggleStatus = 500;
   const tenantIds: string[] = [];
 
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
@@ -127,7 +128,8 @@ describe('Event delivery (e2e)', () => {
         if (path === '/slow') {
           return;
         }
-        const status = Number(path.slice(1)) || 200;
+        const status =
+          path === '/toggle' ? toggleStatus : Number(path.slice(1)) || 200;
         response.writeHead(status).end('done');
       });
     });
@@ -244,7 +246,9 @@ describe('Event delivery (e2e)', () => {
     const slow = await deliverTo(`${appUrl}/sandbox/receiver/slow?delayMs=50`);
     expect(slow.delivery.status).toBe('SUCCESS');
 
-    await http().post('/sandbox/receiver/ok').send({}).expect(401);
+    for (const name of ['ok', 'flaky', 'always-fail', 'slow']) {
+      await http().post(`/sandbox/receiver/${name}`).send({}).expect(401);
+    }
   });
 
   it('deduplicates concurrent requests with one idempotency key', async () => {
@@ -389,5 +393,131 @@ describe('Event delivery (e2e)', () => {
       .reconcile(new Date(Date.now() + 60_000));
 
     expect((await settled(event.id)).status).toBe('DELIVERED');
+  });
+
+  it('delays a burst above the endpoint limit without losing any', async () => {
+    const apiKey = await createTenant();
+    await createEndpoint(apiKey, `${receiverUrl}/200`, {
+      rateLimitMax: 2,
+      rateLimitWindowMs: 1000,
+    });
+    const startedAt = Date.now();
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => publish(apiKey).expect(202)),
+    );
+    const events = await Promise.all(
+      responses.map((r) => settled((r.body as { id: string }).id)),
+    );
+
+    // Two per second: the fifth has to wait for the third window.
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1900);
+    for (const event of events) {
+      expect(event.status).toBe('DELIVERED');
+      expect(event.deliveries[0]?.attempts).toHaveLength(1);
+    }
+  }, 20_000);
+
+  it('lists, replays and measures dead-lettered deliveries', async () => {
+    toggleStatus = 500;
+    const apiKey = await createTenant();
+    const stranger = await createTenant();
+    const endpoint = await createEndpoint(apiKey, `${receiverUrl}/toggle`);
+    const { id } = (await publish(apiKey).expect(202)).body as { id: string };
+    expect((await settled(id)).status).toBe('FAILED');
+
+    const get = (path: string, key = apiKey): request.Test =>
+      http().get(path).set('X-API-Key', key);
+    const post = (path: string, key = apiKey): request.Test =>
+      http().post(path).set('X-API-Key', key);
+
+    const dlq = await get(`/dlq?endpointId=${endpoint.id}`).expect(200);
+    expect(dlq.body).toMatchObject({
+      meta: { total: 1 },
+      data: [
+        {
+          eventId: id,
+          failureReason: 'HTTP 500',
+          lastAttempt: { attemptNumber: 3, httpStatusCode: 500 },
+        },
+      ],
+    });
+
+    // Still failing: a replay gets a full retry budget, then returns to the DLQ.
+    await post(`/events/${id}/replay`)
+      .expect(202)
+      .expect({ replayed: 1, skipped: 0, remaining: 0 });
+    expect((await settled(id)).deliveries[0]).toMatchObject({
+      status: 'DEAD_LETTERED',
+      attemptCount: 6,
+    });
+    await sleep(100);
+    const [delivery] = (await settled(id)).deliveries;
+    await expect(
+      app
+        .get<Queue>(getQueueToken(DEAD_LETTER_QUEUE))
+        .getJob(delivery?.id ?? ''),
+    ).resolves.toBeDefined();
+
+    toggleStatus = 200;
+    const replays = await Promise.all([
+      post('/dlq/replay').send({ endpointId: endpoint.id }),
+      post('/dlq/replay').send({ endpointId: endpoint.id }),
+    ]);
+    const total = replays.reduce(
+      (sum, r) => sum + (r.body as { replayed: number }).replayed,
+      0,
+    );
+    expect(total).toBe(1);
+    expect((await settled(id)).status).toBe('DELIVERED');
+
+    const history = await get(`/events/${id}/attempts`).expect(200);
+    const { attempts } = history.body as {
+      attempts: { attemptNumber: number; status: string }[];
+    };
+    expect(attempts.map((a) => a.attemptNumber)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(attempts.at(-1)?.status).toBe('SUCCESS');
+
+    const metrics = await get('/metrics/summary').expect(200);
+    expect(metrics.body).toMatchObject({
+      deliveries: { total: 1, succeeded: 1 },
+      successRate: 1,
+      failureRate: 0,
+      queueDepth: 0,
+      dlqCount: 0,
+    });
+
+    await get(`/events/${id}/attempts`, stranger).expect(404);
+    await post(`/events/${id}/replay`, stranger).expect(404);
+    const empty = await get('/events', stranger).expect(200);
+    expect(empty.body).toMatchObject({ meta: { total: 0 } });
+  }, 20_000);
+
+  it('filters and paginates events', async () => {
+    const apiKey = await createTenant();
+    const endpoint = await createEndpoint(apiKey, `${receiverUrl}/200`);
+    for (let i = 0; i < 3; i += 1) {
+      const { id } = (await publish(apiKey).expect(202)).body as { id: string };
+      await settled(id);
+    }
+    const count = async (query: string): Promise<number> => {
+      const response = await http()
+        .get(`/events?${query}`)
+        .set('X-API-Key', apiKey)
+        .expect(200);
+      return (response.body as { meta: { total: number } }).meta.total;
+    };
+
+    await expect(count('limit=2')).resolves.toBe(3);
+    await expect(count('status=DELIVERED')).resolves.toBe(3);
+    await expect(count('status=FAILED')).resolves.toBe(0);
+    await expect(count(`endpointId=${endpoint.id}`)).resolves.toBe(3);
+    await expect(count('eventType=order.paid')).resolves.toBe(0);
+    await expect(count('to=2000-01-01T00:00:00Z')).resolves.toBe(0);
+    await http()
+      .get('/events?status=NOPE')
+      .set('X-API-Key', apiKey)
+      .expect(400);
+    await http().get('/events?from=abc').set('X-API-Key', apiKey).expect(400);
   });
 });

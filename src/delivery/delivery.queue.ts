@@ -38,6 +38,10 @@ export class DeliveryQueue {
     );
   }
 
+  async removeDeadLetter(deliveryId: string): Promise<void> {
+    await this.deadLetters.remove(deliveryId);
+  }
+
   async deadLetter(deliveryId: string): Promise<void> {
     await this.deadLetters.add(
       'dead-letter',
