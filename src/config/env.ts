@@ -44,6 +44,15 @@ export const envSchema = z.object({
   SECRET_ENCRYPTION_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/, 'must be 32 bytes encoded as hex'),
+  QUEUE_PREFIX: z.string().min(1).default('bull'),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+  DELIVERY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  DELIVERY_BACKOFF_BASE_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(60_000)
+    .default(2000),
   SANDBOX_BASE_URL: z.string().refine(isOrigin, {
     message: 'must be an http(s) origin without path',
   }),

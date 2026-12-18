@@ -10,7 +10,8 @@ import { Env } from '../config/env';
       useFactory: (config: ConfigService<Env, true>) => {
         const host = config.get('REDIS_HOST', { infer: true });
         const port = config.get('REDIS_PORT', { infer: true });
-        return { connection: { host, port } };
+        const prefix = config.get('QUEUE_PREFIX', { infer: true });
+        return { connection: { host, port }, prefix };
       },
     }),
   ],
