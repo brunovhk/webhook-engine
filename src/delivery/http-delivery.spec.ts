@@ -90,6 +90,22 @@ describe('sendWebhook', () => {
   });
 
   it.each(['127.0.0.1', 'localhost'])(
+    'delivers to %s when every resolved address is allowed',
+    async (host) => {
+      const checked: string[] = [];
+      const allow = (address: string): boolean => {
+        checked.push(address);
+        return true;
+      };
+
+      await expect(
+        send(baseUrl.replace('127.0.0.1', host), allow),
+      ).resolves.toMatchObject({ statusCode: 200 });
+      expect(checked).toContain('127.0.0.1');
+    },
+  );
+
+  it.each(['127.0.0.1', 'localhost'])(
     'never connects to the private host %s',
     async (host) => {
       const before = hits;
