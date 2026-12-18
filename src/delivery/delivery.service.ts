@@ -12,22 +12,23 @@ import {
   WebhookEvent,
 } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RateLimiterService } from '../rate-limit/rate-limiter.service';
 import { SecretCipher } from '../signing/secret-cipher.service';
 import { activeSecrets, SignatureService } from '../signing/signature.service';
 import { DeliveryQueue } from './delivery.queue';
 import { computeBackoffMs } from './domain/backoff';
 import { classifyResponse } from './domain/classify';
-import { deriveEventStatus } from './domain/event-status';
+import {
+  lockEvent,
+  RECORD_TRANSACTION,
+  refreshEventStatus,
+} from './event-status.store';
 import { SendResult, sendWebhook } from './http-delivery';
 
 type LoadedDelivery = Delivery & {
   event: WebhookEvent;
   endpoint: WebhookEndpoint;
 };
-
-// Sibling deliveries queue up on the event row. A result that expires while
-// waiting would be sent again, so allow far more than Prisma's 5s default.
-const RECORD_TRANSACTION = { maxWait: 10_000, timeout: 30_000 };
 
 interface Resolution {
   status: DeliveryStatus;
@@ -44,6 +45,15 @@ export class RetryableDeliveryError extends Error {
   }
 }
 
+/** The endpoint's rate limit was hit: postpone without using an attempt. */
+export class ThrottledDeliveryError extends Error {
+  constructor(readonly delayMs: number) {
+    super('Endpoint rate limit reached');
+  }
+}
+
+const MAX_THROTTLE_JITTER_MS = 1000;
+
 @Injectable()
 export class DeliveryService {
   constructor(
@@ -52,11 +62,13 @@ export class DeliveryService {
     private readonly signatures: SignatureService,
     private readonly queue: DeliveryQueue,
     private readonly config: ConfigService<Env, true>,
+    private readonly limiter: RateLimiterService,
   ) {}
 
   /**
    * Makes one delivery attempt. Throws `RetryableDeliveryError` when the job
-   * must be retried. Delivery is at-least-once.
+   * must be retried and `ThrottledDeliveryError` when it must be postponed.
+   * Delivery is at-least-once.
    */
   async deliver(deliveryId: string): Promise<void> {
     const delivery = await this.prisma.delivery.findUnique({
@@ -79,13 +91,16 @@ export class DeliveryService {
       return;
     }
 
+    await this.throttle(delivery);
+
     const startedAt = new Date();
     const result = await this.send(delivery);
     const attemptNumber = delivery.attemptCount + 1;
     const outcome = classifyResponse(result);
+    // A replay starts a new budget while the numbering keeps going.
+    const budgetUsed = attemptNumber - delivery.retryBase;
     const exhausted =
-      attemptNumber >=
-      this.config.get('DELIVERY_MAX_ATTEMPTS', { infer: true });
+      budgetUsed >= this.config.get('DELIVERY_MAX_ATTEMPTS', { infer: true });
     const error =
       outcome === 'success'
         ? null
@@ -94,7 +109,7 @@ export class DeliveryService {
     const delayMs =
       outcome === 'retry' && !exhausted
         ? computeBackoffMs(
-            attemptNumber,
+            budgetUsed,
             this.config.get('DELIVERY_BACKOFF_BASE_MS', { infer: true }),
           )
         : null;
@@ -129,6 +144,31 @@ export class DeliveryService {
     } else if (delayMs !== null) {
       throw new RetryableDeliveryError(error ?? 'Delivery failed', delayMs);
     }
+  }
+
+  private async throttle({ id, endpoint }: LoadedDelivery): Promise<void> {
+    const { rateLimitMax, rateLimitWindowMs } = endpoint;
+    if (rateLimitMax === null || rateLimitWindowMs === null) {
+      return;
+    }
+    const retryAfter = await this.limiter.consume(
+      `endpoint:${endpoint.id}`,
+      rateLimitMax,
+      rateLimitWindowMs,
+    );
+    if (retryAfter === 0) {
+      return;
+    }
+
+    // Jitter keeps the postponed jobs from all waking at the same instant.
+    const jitter =
+      Math.random() * Math.min(MAX_THROTTLE_JITTER_MS, rateLimitWindowMs / 10);
+    const delayMs = Math.ceil(retryAfter + jitter);
+    await this.prisma.delivery.update({
+      where: { id },
+      data: { nextAttemptAt: new Date(Date.now() + delayMs) },
+    });
+    throw new ThrottledDeliveryError(delayMs);
   }
 
   private async send(delivery: LoadedDelivery): Promise<SendResult> {
@@ -215,8 +255,7 @@ export class DeliveryService {
   ): Promise<void> {
     const { id, eventId } = delivery;
     await this.prisma.$transaction(async (tx) => {
-      // Serialises status updates of sibling deliveries of the same event.
-      await tx.$queryRaw`SELECT id FROM "WebhookEvent" WHERE id = ${eventId}::uuid FOR UPDATE`;
+      await lockEvent(tx, eventId);
       if (attempt) {
         await tx.deliveryAttempt.create({
           data: { ...attempt, deliveryId: id },
@@ -226,14 +265,7 @@ export class DeliveryService {
         where: { id },
         data: { ...resolution, attemptCount: attempt?.attemptNumber },
       });
-      const siblings = await tx.delivery.findMany({
-        where: { eventId },
-        select: { status: true, attemptCount: true },
-      });
-      await tx.webhookEvent.update({
-        where: { id: eventId },
-        data: { status: deriveEventStatus(siblings) },
-      });
+      await refreshEventStatus(tx, eventId);
     }, RECORD_TRANSACTION);
   }
 }
