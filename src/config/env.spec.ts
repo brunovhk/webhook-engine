@@ -5,6 +5,8 @@ const valid = {
   REDIS_HOST: 'localhost',
   CORS_ORIGINS: 'http://localhost:5173, https://app.example.com',
   DEMO_SESSION_SECRET: 'a'.repeat(32),
+  SECRET_ENCRYPTION_KEY: 'ab'.repeat(32),
+  SANDBOX_BASE_URL: 'http://localhost:3000',
 };
 
 describe('validateEnv', () => {
@@ -32,6 +34,10 @@ describe('validateEnv', () => {
     ['CORS_ORIGINS', ''],
     ['LIVE_DEMO_ENABLED', 'yes'],
     ['DEMO_SESSION_SECRET', 'short'],
+    ['SECRET_ENCRYPTION_KEY', 'zz'.repeat(32)],
+    ['SECRET_ENCRYPTION_KEY', 'ab'.repeat(16)],
+    ['SANDBOX_BASE_URL', 'http://localhost:3000/path'],
+    ['NODE_ENV', 'staging'],
   ])('rejects %s=%j', (key, value) => {
     expect(() => validateEnv({ ...valid, [key]: value })).toThrow(key);
   });
