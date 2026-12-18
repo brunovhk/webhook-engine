@@ -72,6 +72,7 @@ DEAD_LETTERED DEAD_LETTERED
     String id "🗝️"
     DeliveryStatus status 
     Int attemptCount 
+    Int retryBase 
     String lastError "❓"
     DateTime nextAttemptAt "❓"
     DateTime createdAt 

@@ -106,6 +106,8 @@ model Delivery {
   endpointId    String         @db.Uuid
   status        DeliveryStatus @default(PENDING)
   attemptCount  Int            @default(0)
+  // Attempts made before the last replay; they do not count against the budget.
+  retryBase     Int            @default(0)
   lastError     String?
   nextAttemptAt DateTime?
   createdAt     DateTime       @default(now())
@@ -137,4 +139,5 @@ model DeliveryAttempt {
 
   @@index([deliveryId, attemptNumber])
   @@index([status, createdAt])
+  @@index([createdAt])
 }
