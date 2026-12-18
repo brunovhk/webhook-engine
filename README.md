@@ -69,14 +69,41 @@ and `X-Webhook-Signature`. Delivery is at-least-once: deduplicate on
 process opens up to `WORKER_CONCURRENCY + 5` connections. Check PostgreSQL's
 `max_connections` before running several worker replicas.
 
+## Rate limiting
+
+| Limit | Setting | When exceeded |
+|---|---|---|
+| Per endpoint | `rateLimitMax` and `rateLimitWindowMs` on the endpoint | The delivery is postponed without using an attempt |
+| Ingestion, per tenant | `INGEST_RATE_LIMIT_PER_MINUTE` (600) | `429` with `Retry-After` |
+| Demo sessions, per IP | `DEMO_SESSION_RATE_LIMIT_PER_MINUTE` (10) | `429` with `Retry-After` |
+
+Limits use an atomic sliding window in Redis. A throttled endpoint does not
+guarantee delivery order. Behind a reverse proxy, set `TRUST_PROXY` to the
+number of proxies so the client IP is read correctly.
+
+## Observability and replay
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/events` | Events, filtered by `status`, `eventType`, `endpointId`, `from`, `to` |
+| `GET` | `/events/:id/attempts` | Attempt history of an event |
+| `GET` | `/dlq` | Dead-lettered deliveries with the last attempt |
+| `GET` | `/metrics/summary` | Success rate, latency, pending and dead-lettered counts |
+| `POST` | `/events/:id/replay` | Replay failed deliveries of an event |
+| `POST` | `/dlq/replay` | Replay dead-lettered deliveries in bulk (up to 500) |
+
+A replay keeps the attempt history and grants a new retry budget.
+
 ## Sandbox receivers
 
 Available when `LIVE_DEMO_ENABLED=true` or outside production. With Docker, set
 `LIVE_DEMO_ENABLED=true` and register `http://api:3000/sandbox/receiver/<name>`.
 
+Every receiver rejects requests without a valid signature.
+
 | Name | Behaviour |
 |---|---|
-| `ok` | Verifies the signature and returns `200` |
+| `ok` | Returns `200` |
 | `flaky` | Fails the first two attempts of each event |
 | `always-fail` | Always returns `500` |
 | `slow` | Waits `delayMs` (default 15000) before answering |
