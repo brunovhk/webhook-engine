@@ -12,6 +12,9 @@ x-app: &app
     NODE_ENV: production
     SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY}
     SANDBOX_BASE_URL: http://api:3000
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+    DELIVERY_MAX_ATTEMPTS: ${DELIVERY_MAX_ATTEMPTS:-5}
+    DELIVERY_BACKOFF_BASE_MS: ${DELIVERY_BACKOFF_BASE_MS:-2000}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     LIVE_DEMO_ENABLED: ${LIVE_DEMO_ENABLED:-false}
     DEMO_SESSION_SECRET: ${DEMO_SESSION_SECRET:?Set DEMO_SESSION_SECRET in .env (see .env.example)}
@@ -41,6 +44,8 @@ services:
   worker:
     <<: *app
     command: node dist/worker.js
+    # In-flight deliveries may take up to the 30s endpoint timeout.
+    stop_grace_period: 35s
     depends_on:
       api:
         condition: service_healthy

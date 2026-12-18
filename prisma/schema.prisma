@@ -75,8 +75,8 @@ model WebhookEndpoint {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  attempts DeliveryAttempt[]
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
 
   @@index([tenantId, deletedAt, isActive])
 }
@@ -91,8 +91,8 @@ model WebhookEvent {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  attempts DeliveryAttempt[]
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
 
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, createdAt])
@@ -100,10 +100,29 @@ model WebhookEvent {
   @@index([tenantId, eventType])
 }
 
+model Delivery {
+  id            String         @id @default(uuid()) @db.Uuid
+  eventId       String         @db.Uuid
+  endpointId    String         @db.Uuid
+  status        DeliveryStatus @default(PENDING)
+  attemptCount  Int            @default(0)
+  lastError     String?
+  nextAttemptAt DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  event    WebhookEvent      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint   @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  attempts DeliveryAttempt[]
+
+  @@unique([eventId, endpointId])
+  @@index([status, createdAt])
+  @@index([endpointId, status])
+}
+
 model DeliveryAttempt {
   id                  String         @id @default(uuid()) @db.Uuid
-  eventId             String         @db.Uuid
-  endpointId          String         @db.Uuid
+  deliveryId          String         @db.Uuid
   attemptNumber       Int
   status              DeliveryStatus @default(PENDING)
   httpStatusCode      Int?
@@ -114,10 +133,8 @@ model DeliveryAttempt {
   completedAt         DateTime?
   createdAt           DateTime       @default(now())
 
-  event    WebhookEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
 
-  @@index([eventId, endpointId, attemptNumber])
-  @@index([endpointId, createdAt])
+  @@index([deliveryId, attemptNumber])
   @@index([status, createdAt])
 }

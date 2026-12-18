@@ -38,6 +38,7 @@ describe('validateEnv', () => {
     ['SECRET_ENCRYPTION_KEY', 'ab'.repeat(16)],
     ['SANDBOX_BASE_URL', 'http://localhost:3000/path'],
     ['NODE_ENV', 'staging'],
+    ['WORKER_CONCURRENCY', '41'],
   ])('rejects %s=%j', (key, value) => {
     expect(() => validateEnv({ ...valid, [key]: value })).toThrow(key);
   });

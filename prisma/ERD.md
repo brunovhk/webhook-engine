@@ -68,6 +68,17 @@ DEAD_LETTERED DEAD_LETTERED
     }
   
 
+  "Delivery" {
+    String id "🗝️"
+    DeliveryStatus status 
+    Int attemptCount 
+    String lastError "❓"
+    DateTime nextAttemptAt "❓"
+    DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
   "DeliveryAttempt" {
     String id "🗝️"
     Int attemptNumber 
@@ -85,7 +96,9 @@ DEAD_LETTERED DEAD_LETTERED
     "WebhookEndpoint" }o--|| "Tenant" : "tenant"
     "WebhookEvent" |o--|| "EventStatus" : "enum:status"
     "WebhookEvent" }o--|| "Tenant" : "tenant"
+    "Delivery" |o--|| "DeliveryStatus" : "enum:status"
+    "Delivery" }o--|| "WebhookEvent" : "event"
+    "Delivery" }o--|| "WebhookEndpoint" : "endpoint"
     "DeliveryAttempt" |o--|| "DeliveryStatus" : "enum:status"
-    "DeliveryAttempt" }o--|| "WebhookEvent" : "event"
-    "DeliveryAttempt" }o--|| "WebhookEndpoint" : "endpoint"
+    "DeliveryAttempt" }o--|| "Delivery" : "delivery"
 ```
