@@ -14,6 +14,7 @@ import {
   DELIVERY_QUEUE,
   DeliveryQueue,
 } from '../src/delivery/delivery.queue';
+import { DeliveryService } from '../src/delivery/delivery.service';
 import { DeliveryReconciler } from '../src/delivery/delivery.reconciler';
 import { Prisma } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -324,7 +325,7 @@ describe('Event delivery (e2e)', () => {
         await tx.$queryRaw`SELECT id FROM "WebhookEvent" WHERE id = ${event.id}::uuid FOR UPDATE`;
         await app
           .get(DeliveryQueue, { strict: false })
-          .enqueue(event.deliveries.map(({ id }) => id));
+          .enqueue(event.deliveries);
         await sleep(3500);
       },
       { timeout: 10_000 },
@@ -365,9 +366,7 @@ describe('Event delivery (e2e)', () => {
       .set('X-API-Key', apiKey)
       .expect(204);
 
-    await app
-      .get(DeliveryQueue, { strict: false })
-      .enqueue(event.deliveries.map(({ id }) => id));
+    await app.get(DeliveryQueue, { strict: false }).enqueue(event.deliveries);
 
     const result = await settled(event.id);
     expect(result.deliveries[0]).toMatchObject({
@@ -456,7 +455,7 @@ describe('Event delivery (e2e)', () => {
     await expect(
       app
         .get<Queue>(getQueueToken(DEAD_LETTER_QUEUE))
-        .getJob(delivery?.id ?? ''),
+        .getJob(`${delivery?.id}-r3`),
     ).resolves.toBeDefined();
 
     toggleStatus = 200;
@@ -520,4 +519,63 @@ describe('Event delivery (e2e)', () => {
       .expect(400);
     await http().get('/events?from=abc').set('X-API-Key', apiKey).expect(400);
   });
+
+  it('evaluates a throttled delivery only twice, however long the queue', async () => {
+    const apiKey = await createTenant();
+    await createEndpoint(apiKey, `${receiverUrl}/200`, {
+      rateLimitMax: 5,
+      rateLimitWindowMs: 1000,
+    });
+    const service = worker.get(DeliveryService, { strict: false });
+    const spy = jest.spyOn(service, 'deliver');
+
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () => publish(apiKey).expect(202)),
+    );
+    for (const response of responses) {
+      const event = await settled((response.body as { id: string }).id);
+      expect(event.status).toBe('DELIVERED');
+    }
+
+    // Once to reserve a slot and once to send, plus a few late wake-ups.
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(50);
+    spy.mockRestore();
+  }, 30_000);
+
+  it.each(['endpointId', 'eventType', 'from', 'to', 'limit'])(
+    'rejects a null %s in a bulk replay',
+    async (field) => {
+      const apiKey = await createTenant();
+
+      await http()
+        .post('/dlq/replay')
+        .set('X-API-Key', apiKey)
+        .send({ [field]: null })
+        .expect(400);
+    },
+  );
+
+  it('works through the dead letters instead of repeating the oldest', async () => {
+    const apiKey = await createTenant();
+    await createEndpoint(apiKey, `${receiverUrl}/400`);
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { id } = (await publish(apiKey).expect(202)).body as { id: string };
+      await settled(id);
+      ids.push(id);
+    }
+
+    for (let i = 0; i < 2; i += 1) {
+      await http()
+        .post('/dlq/replay')
+        .set('X-API-Key', apiKey)
+        .send({ limit: 1 })
+        .expect(202);
+      await sleep(500);
+    }
+
+    for (const id of ids) {
+      expect((await settled(id)).deliveries[0]?.attemptCount).toBe(2);
+    }
+  }, 20_000);
 });

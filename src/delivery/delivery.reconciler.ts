@@ -51,12 +51,12 @@ export class DeliveryReconciler
           OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lt: cutoff } }],
           ...(cursor && { id: { gt: cursor } }),
         },
-        select: { id: true },
+        select: { id: true, retryBase: true },
         orderBy: { id: 'asc' },
         take: BATCH_SIZE,
       });
       if (batch.length > 0) {
-        await this.queue.enqueue(batch.map(({ id }) => id));
+        await this.queue.enqueue(batch);
       }
       cursor = batch.length === BATCH_SIZE ? batch.at(-1)?.id : undefined;
     } while (cursor);

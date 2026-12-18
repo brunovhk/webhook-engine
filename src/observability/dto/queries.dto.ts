@@ -25,7 +25,10 @@ export class ListDeadLettersQueryDto extends PaginationQueryDto {
 }
 
 export class ListEventsQueryDto extends ListDeadLettersQueryDto {
-  @ApiPropertyOptional({ enum: Object.values(EventStatus) })
+  @ApiPropertyOptional({
+    enum: Object.values(EventStatus),
+    example: 'DELIVERED',
+  })
   @IsOptional()
   @IsIn(Object.values(EventStatus))
   status?: EventStatus;

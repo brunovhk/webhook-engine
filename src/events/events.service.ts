@@ -99,13 +99,9 @@ export class EventsService {
           create: endpoints.map(({ id }) => ({ endpointId: id })),
         },
       },
-      include: { deliveries: { select: { id: true } } },
+      include: { deliveries: { select: { id: true, retryBase: true } } },
     });
-    await enqueueBestEffort(
-      this.queue,
-      event.deliveries.map(({ id }) => id),
-      this.logger,
-    );
+    await enqueueBestEffort(this.queue, event.deliveries, this.logger);
 
     return {
       event: {

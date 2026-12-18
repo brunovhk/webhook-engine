@@ -76,9 +76,12 @@ process opens up to `WORKER_CONCURRENCY + 5` connections. Check PostgreSQL's
 | Per endpoint | `rateLimitMax` and `rateLimitWindowMs` on the endpoint | The delivery is postponed without using an attempt |
 | Ingestion, per tenant | `INGEST_RATE_LIMIT_PER_MINUTE` (600) | `429` with `Retry-After` |
 | Demo sessions, per IP | `DEMO_SESSION_RATE_LIMIT_PER_MINUTE` (10) | `429` with `Retry-After` |
+| Replay, per tenant | `REPLAY_RATE_LIMIT_PER_MINUTE` (10) | `429` with `Retry-After` |
 
-Limits use an atomic sliding window in Redis. A throttled endpoint does not
-guarantee delivery order. Behind a reverse proxy, set `TRUST_PROXY` to the
+Limits use an atomic sliding window in Redis. A throttled delivery books its own
+future slot; delivery order is not guaranteed. A new endpoint limit applies to
+new bookings, while deliveries already waiting keep their times.
+Behind a reverse proxy, set `TRUST_PROXY` to the
 number of proxies so the client IP is read correctly.
 
 ## Observability and replay

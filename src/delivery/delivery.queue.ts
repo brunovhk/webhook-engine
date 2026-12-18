@@ -9,6 +9,19 @@ export const DEAD_LETTER_QUEUE = 'webhook-dlq';
 
 export interface DeliveryJob {
   deliveryId: string;
+  /** When the rate limit slot reserved for this job opens (epoch ms). */
+  slotAt?: number;
+}
+
+export interface QueuedDelivery {
+  id: string;
+  retryBase: number;
+}
+
+// Each replay gets its own id, so it cannot collide with the job that
+// dead-lettered the delivery and is still finishing.
+export function jobId({ id, retryBase }: QueuedDelivery): string {
+  return retryBase === 0 ? id : `${id}-r${retryBase}`;
 }
 
 @Injectable()
@@ -20,15 +33,15 @@ export class DeliveryQueue {
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  // The job id is the delivery id, so enqueueing twice is a no-op.
-  async enqueue(deliveryIds: readonly string[]): Promise<void> {
+  // Enqueueing the same delivery twice is a no-op.
+  async enqueue(deliveries: readonly QueuedDelivery[]): Promise<void> {
     const attempts = this.config.get('DELIVERY_MAX_ATTEMPTS', { infer: true });
     await this.queue.addBulk(
-      deliveryIds.map((deliveryId) => ({
+      deliveries.map((delivery) => ({
         name: 'deliver',
-        data: { deliveryId },
+        data: { deliveryId: delivery.id },
         opts: {
-          jobId: deliveryId,
+          jobId: jobId(delivery),
           attempts,
           backoff: { type: 'custom' },
           removeOnComplete: true,
@@ -38,15 +51,15 @@ export class DeliveryQueue {
     );
   }
 
-  async removeDeadLetter(deliveryId: string): Promise<void> {
-    await this.deadLetters.remove(deliveryId);
+  async removeDeadLetter(delivery: QueuedDelivery): Promise<void> {
+    await this.deadLetters.remove(jobId(delivery));
   }
 
-  async deadLetter(deliveryId: string): Promise<void> {
+  async deadLetter(delivery: QueuedDelivery): Promise<void> {
     await this.deadLetters.add(
       'dead-letter',
-      { deliveryId },
-      { jobId: deliveryId },
+      { deliveryId: delivery.id },
+      { jobId: jobId(delivery) },
     );
   }
 }

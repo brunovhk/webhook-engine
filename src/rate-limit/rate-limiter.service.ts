@@ -26,6 +26,28 @@ local blocking = redis.call('ZRANGE', key, count - max, count - max, 'WITHSCORES
 return math.max(1, tonumber(blocking[2]) + window - now)
 `;
 
+// Like the above, but never refuses: it books the earliest free slot, which may
+// lie in the future, and returns how long until it opens. Each caller therefore
+// gets its own time instead of all of them retrying together.
+const RESERVE_SLOT = `
+local key = KEYS[1]
+local window = tonumber(ARGV[1])
+local max = tonumber(ARGV[2])
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+local slot = now
+if count >= max then
+  local blocking = redis.call('ZRANGE', key, count - max, count - max, 'WITHSCORES')
+  slot = math.max(now, tonumber(blocking[2]) + window)
+end
+redis.call('ZADD', key, slot, ARGV[3])
+redis.call('PEXPIRE', key, slot - now + window)
+return slot - now
+`;
+
 @Injectable()
 export class RateLimiterService {
   constructor(
@@ -35,9 +57,23 @@ export class RateLimiterService {
 
   /** Takes a slot, or returns how long to wait in milliseconds. */
   async consume(key: string, max: number, windowMs: number): Promise<number> {
+    return this.run(SLIDING_WINDOW, key, max, windowMs);
+  }
+
+  /** Always takes a slot and returns how long until it opens. */
+  async reserve(key: string, max: number, windowMs: number): Promise<number> {
+    return this.run(RESERVE_SLOT, key, max, windowMs);
+  }
+
+  private async run(
+    script: string,
+    key: string,
+    max: number,
+    windowMs: number,
+  ): Promise<number> {
     const prefix = this.config.get('QUEUE_PREFIX', { infer: true });
     const result = await this.redis.evaluate(
-      SLIDING_WINDOW,
+      script,
       [`${prefix}:ratelimit:${key}`],
       [windowMs, max, randomUUID()],
     );

@@ -52,7 +52,9 @@ export class ThrottledDeliveryError extends Error {
   }
 }
 
-const MAX_THROTTLE_JITTER_MS = 1000;
+// A job woken later than this after its slot (a stopped or overloaded worker)
+// books a new one, so that overdue jobs do not all go out at once.
+const MAX_SLOT_LATENESS_MS = 1000;
 
 @Injectable()
 export class DeliveryService {
@@ -68,9 +70,9 @@ export class DeliveryService {
   /**
    * Makes one delivery attempt. Throws `RetryableDeliveryError` when the job
    * must be retried and `ThrottledDeliveryError` when it must be postponed.
-   * Delivery is at-least-once.
+   * Delivery is at-least-once. `slotAt` is the reserved rate limit slot.
    */
-  async deliver(deliveryId: string): Promise<void> {
+  async deliver(deliveryId: string, slotAt?: number): Promise<void> {
     const delivery = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
       include: { event: true, endpoint: true },
@@ -80,7 +82,7 @@ export class DeliveryService {
     }
     if (delivery.status === 'DEAD_LETTERED') {
       // A previous run may have stopped before reaching the DLQ.
-      await this.queue.deadLetter(delivery.id);
+      await this.queue.deadLetter(delivery);
       return;
     }
     if (delivery.status !== 'PENDING') {
@@ -91,7 +93,7 @@ export class DeliveryService {
       return;
     }
 
-    await this.throttle(delivery);
+    await this.throttle(delivery, slotAt);
 
     const startedAt = new Date();
     const result = await this.send(delivery);
@@ -140,30 +142,45 @@ export class DeliveryService {
     );
 
     if (status === 'DEAD_LETTERED') {
-      await this.queue.deadLetter(delivery.id);
+      await this.queue.deadLetter(delivery);
     } else if (delayMs !== null) {
       throw new RetryableDeliveryError(error ?? 'Delivery failed', delayMs);
     }
   }
 
-  private async throttle({ id, endpoint }: LoadedDelivery): Promise<void> {
+  // Two windows: reservations spread a backlog out, and the send window is what
+  // actually enforces the limit, even when jobs wake later than planned.
+  private async throttle(
+    { id, endpoint }: LoadedDelivery,
+    slotAt?: number,
+  ): Promise<void> {
     const { rateLimitMax, rateLimitWindowMs } = endpoint;
     if (rateLimitMax === null || rateLimitWindowMs === null) {
       return;
     }
-    const retryAfter = await this.limiter.consume(
-      `endpoint:${endpoint.id}`,
-      rateLimitMax,
-      rateLimitWindowMs,
-    );
-    if (retryAfter === 0) {
+    // Keyed by the settings too, so changing them starts a fresh schedule.
+    const key = `endpoint:${endpoint.id}:${rateLimitMax}:${rateLimitWindowMs}`;
+    const lateness = slotAt === undefined ? Infinity : Date.now() - slotAt;
+    const booked =
+      lateness <= Math.min(MAX_SLOT_LATENESS_MS, rateLimitWindowMs);
+
+    let delayMs = booked
+      ? 0
+      : await this.limiter.reserve(
+          `${key}:schedule`,
+          rateLimitMax,
+          rateLimitWindowMs,
+        );
+    if (delayMs === 0) {
+      delayMs = await this.limiter.consume(
+        `${key}:sent`,
+        rateLimitMax,
+        rateLimitWindowMs,
+      );
+    }
+    if (delayMs === 0) {
       return;
     }
-
-    // Jitter keeps the postponed jobs from all waking at the same instant.
-    const jitter =
-      Math.random() * Math.min(MAX_THROTTLE_JITTER_MS, rateLimitWindowMs / 10);
-    const delayMs = Math.ceil(retryAfter + jitter);
     await this.prisma.delivery.update({
       where: { id },
       data: { nextAttemptAt: new Date(Date.now() + delayMs) },

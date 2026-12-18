@@ -19,8 +19,9 @@ const sandboxUrl = 'http://api:3000/sandbox/receiver/ok';
 
 describe('DeliveryService target protection', () => {
   const send = jest.mocked(sendWebhook);
-  const deadLetter = jest.fn<Promise<void>, [string]>();
+  const deadLetter = jest.fn<Promise<void>, [unknown]>();
 
+  const reserve = jest.fn<Promise<number>, [string, number, number]>();
   const consume = jest.fn<Promise<number>, [string, number, number]>();
   const update = jest.fn<Promise<void>, [unknown]>();
 
@@ -28,7 +29,12 @@ describe('DeliveryService target protection', () => {
     nodeEnv: Env['NODE_ENV'],
     liveDemo: boolean,
     url: string,
-    overrides: { attempts?: number; retryBase?: number; limit?: number } = {},
+    overrides: {
+      attempts?: number;
+      retryBase?: number;
+      limit?: number;
+      slotAt?: number;
+    } = {},
   ): Promise<SendRequest | undefined> => {
     const delivery = {
       id: 'delivery-1',
@@ -70,10 +76,10 @@ describe('DeliveryService target protection', () => {
         DELIVERY_MAX_ATTEMPTS: 3,
         DELIVERY_BACKOFF_BASE_MS: 10,
       }),
-      { consume } as unknown as RateLimiterService,
+      { reserve, consume } as unknown as RateLimiterService,
     );
 
-    await service.deliver(delivery.id);
+    await service.deliver(delivery.id, overrides.slotAt);
     return send.mock.calls[0]?.[0];
   };
 
@@ -81,6 +87,8 @@ describe('DeliveryService target protection', () => {
     jest.resetAllMocks();
     const delivered: SendResult = { statusCode: 200, latencyMs: 1 };
     send.mockResolvedValue(delivered);
+    reserve.mockResolvedValue(0);
+    consume.mockResolvedValue(0);
   });
 
   it('only connects to public addresses in production', async () => {
@@ -107,11 +115,13 @@ describe('DeliveryService target protection', () => {
     const request = await deliver('production', true, 'https://example.com');
 
     expect(request).toBeUndefined();
-    expect(deadLetter).toHaveBeenCalledWith('delivery-1');
+    expect(deadLetter).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'delivery-1' }),
+    );
   });
 
   it('postpones a throttled delivery without sending it', async () => {
-    consume.mockResolvedValue(400);
+    reserve.mockResolvedValue(400);
 
     await expect(
       deliver('development', false, 'http://localhost', { limit: 1 }),
@@ -130,5 +140,39 @@ describe('DeliveryService target protection', () => {
       }),
     ).rejects.toThrow(RetryableDeliveryError);
     expect(deadLetter).not.toHaveBeenCalled();
+  });
+
+  it('sends on a reserved slot without booking another', async () => {
+    const request = await deliver('development', false, 'http://localhost', {
+      limit: 1,
+      slotAt: Date.now(),
+    });
+
+    expect(request).toBeDefined();
+    expect(reserve).not.toHaveBeenCalled();
+  });
+
+  it('books again when a job wakes long after its slot', async () => {
+    reserve.mockResolvedValue(400);
+
+    await expect(
+      deliver('development', false, 'http://localhost', {
+        limit: 1,
+        slotAt: Date.now() - 60_000,
+      }),
+    ).rejects.toThrow(ThrottledDeliveryError);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('still holds the limit at send time for a reserved job', async () => {
+    consume.mockResolvedValue(120);
+
+    await expect(
+      deliver('development', false, 'http://localhost', {
+        limit: 1,
+        slotAt: Date.now(),
+      }),
+    ).rejects.toThrow(ThrottledDeliveryError);
+    expect(send).not.toHaveBeenCalled();
   });
 });

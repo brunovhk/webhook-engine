@@ -7,7 +7,7 @@ import { EventsService } from './events.service';
 describe('EventsService idempotency', () => {
   const findUnique = jest.fn<Promise<unknown>, [unknown]>();
   const create = jest.fn<Promise<unknown>, [unknown]>();
-  const enqueue = jest.fn<Promise<void>, [string[]]>();
+  const enqueue = jest.fn<Promise<void>, [unknown]>();
   const service = new EventsService(
     {
       webhookEvent: { findUnique, create },
@@ -30,7 +30,10 @@ describe('EventsService idempotency', () => {
     jest.resetAllMocks();
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     findUnique.mockResolvedValue(null);
-    create.mockResolvedValue({ ...stored, deliveries: [{ id: 'delivery-1' }] });
+    create.mockResolvedValue({
+      ...stored,
+      deliveries: [{ id: 'delivery-1', retryBase: 0 }],
+    });
     enqueue.mockResolvedValue();
   });
 
@@ -38,7 +41,7 @@ describe('EventsService idempotency', () => {
     await expect(service.ingest('t', dto, 'key')).resolves.toMatchObject({
       replayed: false,
     });
-    expect(enqueue).toHaveBeenCalledWith(['delivery-1']);
+    expect(enqueue).toHaveBeenCalledWith([{ id: 'delivery-1', retryBase: 0 }]);
   });
 
   it('replays an identical request regardless of key order', async () => {

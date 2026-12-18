@@ -47,6 +47,22 @@ describe('Rate limiting (e2e)', () => {
     expect(results.filter((wait) => wait === 0)).toHaveLength(10);
   });
 
+  it('books one future slot per caller, spaced by the limit', async () => {
+    const limiter = app.get(RateLimiterService, { strict: false });
+
+    const delays: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      delays.push(await limiter.reserve('reserve', 2, 10_000));
+    }
+
+    expect(delays.slice(0, 2)).toEqual([0, 0]);
+    for (const [index, window] of [1, 1, 2, 2].entries()) {
+      const delay = delays[index + 2] ?? 0;
+      expect(delay).toBeGreaterThan(window * 10_000 - 500);
+      expect(delay).toBeLessThanOrEqual(window * 10_000);
+    }
+  });
+
   it('limits ingestion per tenant', async () => {
     const keys = app.get(ApiKeyService);
     const tenants = await Promise.all(
@@ -66,6 +82,19 @@ describe('Rate limiting (e2e)', () => {
     const limited = await publish(first).expect(429);
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     await publish(second).expect(202);
+  });
+
+  it('limits replays per tenant', async () => {
+    const { tenantId, apiKey } = await app
+      .get(ApiKeyService)
+      .createTenantWithKey('e2e-limit-replay');
+    tenantIds.push(tenantId);
+    const replay = (): request.Test =>
+      request(app.getHttpServer()).post('/dlq/replay').set('X-API-Key', apiKey);
+
+    await replay().expect(202);
+    await replay().expect(202);
+    await replay().expect(429);
   });
 
   it('limits demo sessions per client address', async () => {

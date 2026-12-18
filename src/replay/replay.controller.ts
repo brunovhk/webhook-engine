@@ -16,6 +16,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
+import { ReplayRateLimitGuard } from '../rate-limit/replay-rate-limit.guard';
 import {
   ReplayDeadLettersDto,
   ReplayEventDto,
@@ -33,6 +34,8 @@ export class ReplayController {
 
   @Post('events/:id/replay')
   @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(ReplayRateLimitGuard)
+  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS })
   @ApiOperation({ summary: 'Replay the failed deliveries of an event' })
   @ApiResponse({ status: HttpStatus.ACCEPTED, type: ReplayResultDto })
   @ApiResponse({ status: HttpStatus.NOT_FOUND })
@@ -46,6 +49,8 @@ export class ReplayController {
 
   @Post('dlq/replay')
   @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(ReplayRateLimitGuard)
+  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS })
   @ApiOperation({ summary: 'Replay dead-lettered deliveries in bulk' })
   @ApiResponse({ status: HttpStatus.ACCEPTED, type: ReplayResultDto })
   replayDeadLetters(

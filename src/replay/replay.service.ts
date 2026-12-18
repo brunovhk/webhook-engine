@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { DeliveryQueue } from '../delivery/delivery.queue';
-import { enqueueBestEffort } from '../delivery/enqueue-best-effort';
+import { DeliveryQueue, QueuedDelivery } from '../delivery/delivery.queue';
+import { bestEffort, enqueueBestEffort } from '../delivery/enqueue-best-effort';
 import {
   lockEvent,
   RECORD_TRANSACTION,
@@ -17,6 +17,8 @@ import {
 } from './dto/replay.dto';
 
 const ACTIVE_ENDPOINT = { deletedAt: null, isActive: true };
+
+type ResetDelivery = QueuedDelivery & { previousRetryBase: number };
 
 @Injectable()
 export class ReplayService {
@@ -71,7 +73,8 @@ export class ReplayService {
     const candidates = await this.prisma.delivery.findMany({
       where: eligible,
       select: { id: true, eventId: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      // Least recently attempted first, so repeated batches move on.
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       take: limit,
     });
 
@@ -80,20 +83,32 @@ export class ReplayService {
       byEvent.set(eventId, [...(byEvent.get(eventId) ?? []), id]);
     }
 
-    const replayed: string[] = [];
+    const replayed: ResetDelivery[] = [];
     for (const [eventId, ids] of byEvent) {
       replayed.push(...(await this.reset(eventId, ids, statuses)));
     }
 
-    for (const id of replayed) {
-      await this.forgetDeadLetter(id);
-    }
+    // Counted before queueing, so the worker cannot change the answer.
+    const [remaining, total] = await this.prisma.$transaction(
+      [
+        this.prisma.delivery.count({ where: eligible }),
+        this.prisma.delivery.count({ where: matching }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+
+    await bestEffort(
+      () =>
+        Promise.all(
+          replayed.map(({ id, previousRetryBase }) =>
+            this.queue.removeDeadLetter({ id, retryBase: previousRetryBase }),
+          ),
+        ),
+      'clear dead-letter entries',
+      this.logger,
+    );
     await enqueueBestEffort(this.queue, replayed, this.logger);
 
-    const [remaining, total] = await Promise.all([
-      this.prisma.delivery.count({ where: eligible }),
-      this.prisma.delivery.count({ where: matching }),
-    ]);
     return {
       replayed: replayed.length,
       skipped: total - remaining,
@@ -107,12 +122,12 @@ export class ReplayService {
     eventId: string,
     ids: string[],
     statuses: DeliveryStatus[],
-  ): Promise<string[]> {
+  ): Promise<ResetDelivery[]> {
     return this.prisma.$transaction(async (tx) => {
       await lockEvent(tx, eventId);
       const deliveries = await tx.delivery.findMany({
         where: { id: { in: ids }, status: { in: statuses } },
-        select: { id: true, attemptCount: true },
+        select: { id: true, attemptCount: true, retryBase: true },
       });
       for (const { id, attemptCount } of deliveries) {
         await tx.delivery.update({
@@ -126,17 +141,11 @@ export class ReplayService {
         });
       }
       await refreshEventStatus(tx, eventId);
-      return deliveries.map(({ id }) => id);
+      return deliveries.map(({ id, attemptCount, retryBase }) => ({
+        id,
+        retryBase: attemptCount,
+        previousRetryBase: retryBase,
+      }));
     }, RECORD_TRANSACTION);
-  }
-
-  // A leftover entry would swallow the next dead-letter of this delivery.
-  private async forgetDeadLetter(deliveryId: string): Promise<void> {
-    try {
-      await this.queue.removeDeadLetter(deliveryId);
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Could not clear the dead-letter entry: ${reason}`);
-    }
   }
 }
