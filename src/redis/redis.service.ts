@@ -31,6 +31,15 @@ export class RedisService implements OnApplicationShutdown {
     return this.client.get(key);
   }
 
+  async incrementWithTtl(key: string, seconds: number): Promise<number> {
+    const results = await this.client
+      .multi()
+      .incr(key)
+      .expire(key, seconds)
+      .exec();
+    return Number(results?.[0]?.[1]);
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.del(key);
   }
