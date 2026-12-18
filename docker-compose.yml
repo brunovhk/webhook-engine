@@ -1,0 +1,80 @@
+name: webhook-engine
+
+x-app: &app
+  build: .
+  image: webhook-engine:local
+  restart: unless-stopped
+  environment: &app-env
+    DATABASE_URL: postgresql://webhook:${POSTGRES_PASSWORD}@postgres:5432/webhook_engine?schema=public
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    PORT: 3000
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    LIVE_DEMO_ENABLED: ${LIVE_DEMO_ENABLED:-false}
+    DEMO_SESSION_SECRET: ${DEMO_SESSION_SECRET:?Set DEMO_SESSION_SECRET in .env (see .env.example)}
+
+services:
+  api:
+    <<: *app
+    command: sh -c "node_modules/.bin/prisma migrate deploy && exec node dist/main.js"
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    <<: *app
+    command: node dist/worker.js
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: webhook
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: webhook_engine
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U webhook -d webhook_engine']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
