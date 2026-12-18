@@ -23,6 +23,18 @@ export class RedisService implements OnApplicationShutdown {
     await this.client.ping();
   }
 
+  async setWithTtl(key: string, value: string, seconds: number): Promise<void> {
+    await this.client.set(key, value, 'EX', seconds);
+  }
+
+  async get(key: string): Promise<string | null> {
+    return this.client.get(key);
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.client.del(key);
+  }
+
   async onApplicationShutdown(): Promise<void> {
     if (this.client.status === 'ready') {
       await this.client.quit();
