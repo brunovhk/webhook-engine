@@ -65,6 +65,10 @@ and `X-Webhook-Signature`. Delivery is at-least-once: deduplicate on
 - Other responses, and exhausted retries, move the delivery to the
   `webhook-dlq` queue as `DEAD_LETTERED`.
 
+`WORKER_CONCURRENCY` (1 to 40, default 10) also sizes the database pool: each
+process opens up to `WORKER_CONCURRENCY + 5` connections. Check PostgreSQL's
+`max_connections` before running several worker replicas.
+
 ## Sandbox receivers
 
 Available when `LIVE_DEMO_ENABLED=true` or outside production. With Docker, set

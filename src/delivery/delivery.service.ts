@@ -25,6 +25,10 @@ type LoadedDelivery = Delivery & {
   endpoint: WebhookEndpoint;
 };
 
+// Sibling deliveries queue up on the event row. A result that expires while
+// waiting would be sent again, so allow far more than Prisma's 5s default.
+const RECORD_TRANSACTION = { maxWait: 10_000, timeout: 30_000 };
+
 interface Resolution {
   status: DeliveryStatus;
   lastError: string | null;
@@ -230,6 +234,6 @@ export class DeliveryService {
         where: { id: eventId },
         data: { status: deriveEventStatus(siblings) },
       });
-    });
+    }, RECORD_TRANSACTION);
   }
 }

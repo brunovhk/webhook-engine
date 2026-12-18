@@ -45,7 +45,8 @@ export const envSchema = z.object({
     .string()
     .regex(/^[0-9a-fA-F]{64}$/, 'must be 32 bytes encoded as hex'),
   QUEUE_PREFIX: z.string().min(1).default('bull'),
-  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+  // Capped so that API and worker pools fit PostgreSQL's 100 connections.
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(40).default(10),
   DELIVERY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   DELIVERY_BACKOFF_BASE_MS: z.coerce
     .number()

@@ -17,6 +17,7 @@ import {
 import { DeliveryReconciler } from '../src/delivery/delivery.reconciler';
 import { Prisma } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { SecretCipher } from '../src/signing/secret-cipher.service';
 import { SignatureService } from '../src/signing/signature.service';
 import { WorkerModule } from '../src/worker.module';
 import { createTestApp } from './setup/app';
@@ -285,6 +286,62 @@ describe('Event delivery (e2e)', () => {
     await post({ eventType: 'a', payload: { v: '\u0000' } }).expect(400);
     await publish(first, 'k'.repeat(256)).expect(400);
     await http().post('/events').send({}).expect(401);
+  });
+
+  // Holding the event row simulates a slow database: every concurrent delivery
+  // then needs its own connection while it waits to record the result.
+  it('records each delivery once when the database is slow', async () => {
+    await createTenant();
+    const tenantId = tenantIds.at(-1) ?? '';
+    const secret = app.get(SecretCipher, { strict: false }).encrypt('unused');
+    const endpoints = await prisma.webhookEndpoint.createManyAndReturn({
+      data: Array.from({ length: 40 }, () => ({
+        tenantId,
+        url: `${receiverUrl}/200`,
+        eventTypes: ['order.created'],
+        secret,
+      })),
+    });
+    const event = await prisma.webhookEvent.create({
+      data: {
+        tenantId,
+        eventType: 'order.created',
+        payload: {},
+        deliveries: {
+          create: endpoints.map(({ id }) => ({ endpointId: id })),
+        },
+      },
+      include: { deliveries: true },
+    });
+    const before = received.length;
+
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "WebhookEvent" WHERE id = ${event.id}::uuid FOR UPDATE`;
+        await app
+          .get(DeliveryQueue, { strict: false })
+          .enqueue(event.deliveries.map(({ id }) => id));
+        await sleep(3500);
+      },
+      { timeout: 10_000 },
+    );
+    const result = await settled(event.id);
+
+    expect(result.status).toBe('DELIVERED');
+    expect(result.deliveries.every((d) => d.attempts.length === 1)).toBe(true);
+    expect(received.length - before).toBe(40);
+  }, 30_000);
+
+  it('rejects payloads above 100 KB', async () => {
+    const apiKey = await createTenant();
+    const post = (size: number): request.Test =>
+      http()
+        .post('/events')
+        .set('X-API-Key', apiKey)
+        .send({ eventType: 'a', payload: { blob: 'x'.repeat(size) } });
+
+    await post(99 * 1024).expect(202);
+    await post(101 * 1024).expect(413);
   });
 
   it('does not deliver to a deleted endpoint', async () => {
