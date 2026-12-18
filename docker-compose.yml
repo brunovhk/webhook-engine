@@ -9,6 +9,9 @@ x-app: &app
     REDIS_HOST: redis
     REDIS_PORT: 6379
     PORT: 3000
+    NODE_ENV: production
+    SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY}
+    SANDBOX_BASE_URL: http://api:3000
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     LIVE_DEMO_ENABLED: ${LIVE_DEMO_ENABLED:-false}
     DEMO_SESSION_SECRET: ${DEMO_SESSION_SECRET:?Set DEMO_SESSION_SECRET in .env (see .env.example)}

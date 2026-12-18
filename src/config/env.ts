@@ -12,6 +12,9 @@ const isOrigin = (value: string): boolean => {
 const port = z.coerce.number().int().min(1).max(65535);
 
 export const envSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_HOST: z.string().min(1),
   REDIS_PORT: port.default(6379),
@@ -38,6 +41,12 @@ export const envSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   DEMO_SESSION_SECRET: z.string().min(32),
+  SECRET_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, 'must be 32 bytes encoded as hex'),
+  SANDBOX_BASE_URL: z.string().refine(isOrigin, {
+    message: 'must be an http(s) origin without path',
+  }),
 });
 
 export type Env = z.infer<typeof envSchema>;
