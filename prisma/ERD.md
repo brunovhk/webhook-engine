@@ -51,6 +51,7 @@ DEAD_LETTERED DEAD_LETTERED
     String secret 
     String previousSecret "❓"
     DateTime previousSecretExpiresAt "❓"
+    DateTime deletedAt "❓"
     DateTime createdAt 
     DateTime updatedAt 
     }
