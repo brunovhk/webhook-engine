@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { pageArgs, pageMeta } from '../common/dto/pagination.dto';
 import { Env } from '../config/env';
 import { WebhookEndpoint } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -57,15 +58,14 @@ export class EndpointsService {
       this.prisma.webhookEndpoint.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: (page - 1) * limit,
-        take: limit,
+        ...pageArgs({ page, limit }),
       }),
       this.prisma.webhookEndpoint.count({ where }),
     ]);
 
     return {
       data: endpoints.map((endpoint) => this.toResponse(endpoint)),
-      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      meta: pageMeta({ page, limit }, total),
     };
   }
 
