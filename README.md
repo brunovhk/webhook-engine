@@ -41,6 +41,42 @@ receivers.
 Signing secrets are encrypted at rest with `SECRET_ENCRYPTION_KEY`. Losing or
 changing that key means every secret has to be rotated.
 
+## Events and delivery
+
+```bash
+curl -X POST http://localhost:3000/events \
+  -H "X-API-Key: $API_KEY" -H "Idempotency-Key: order-1" \
+  -H "Content-Type: application/json" \
+  -d '{"eventType":"order.created","payload":{"orderId":1}}'
+```
+
+A new event returns `202`. Repeating the same request with the same key returns
+`200` with `Idempotent-Replayed: true`; reusing the key with other content
+returns `409`.
+
+The worker POSTs `{ "id", "type", "createdAt", "data" }` to every subscribed
+endpoint, with `X-Webhook-Id`, `X-Webhook-Endpoint-Id`, `X-Webhook-Timestamp`
+and `X-Webhook-Signature`. Delivery is at-least-once: deduplicate on
+`X-Webhook-Id`.
+
+- `2xx` is success. Redirects are not followed.
+- `408`, `429`, `5xx`, timeouts and network errors are retried with exponential
+  backoff and jitter (`DELIVERY_MAX_ATTEMPTS`, `DELIVERY_BACKOFF_BASE_MS`).
+- Other responses, and exhausted retries, move the delivery to the
+  `webhook-dlq` queue as `DEAD_LETTERED`.
+
+## Sandbox receivers
+
+Available when `LIVE_DEMO_ENABLED=true` or outside production. With Docker, set
+`LIVE_DEMO_ENABLED=true` and register `http://api:3000/sandbox/receiver/<name>`.
+
+| Name | Behaviour |
+|---|---|
+| `ok` | Verifies the signature and returns `200` |
+| `flaky` | Fails the first two attempts of each event |
+| `always-fail` | Always returns `500` |
+| `slow` | Waits `delayMs` (default 15000) before answering |
+
 ## Local development
 
 ```bash
@@ -50,6 +86,8 @@ docker compose up -d postgres redis
 npx prisma migrate deploy
 npm run prisma:generate
 npm run start:dev
+# in another terminal
+npm run build && npm run start:worker
 ```
 
 ## Quality checks
