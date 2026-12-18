@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+const isOrigin = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
+  } catch {
+    return false;
+  }
+};
+
+const port = z.coerce.number().int().min(1).max(65535);
+
+export const envSchema = z.object({
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  REDIS_HOST: z.string().min(1),
+  REDIS_PORT: port.default(6379),
+  PORT: port.default(3000),
+  CORS_ORIGINS: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    )
+    .pipe(
+      z
+        .array(
+          z.string().refine(isOrigin, {
+            message: 'must be an http(s) origin without path or wildcard',
+          }),
+        )
+        .min(1),
+    ),
+  LIVE_DEMO_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  DEMO_SESSION_SECRET: z.string().min(32),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(config: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(config);
+  if (!result.success) {
+    throw new Error(
+      `Invalid environment configuration:\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data;
+}
