@@ -27,6 +27,8 @@ describe('DeliveryReconciler', () => {
     enqueue.mockResolvedValue();
   });
 
+  afterEach(() => jest.useRealTimers());
+
   it('only looks at pending deliveries that have been idle', async () => {
     findMany.mockResolvedValue([]);
     const now = new Date('2026-01-01T00:00:00Z');
@@ -71,6 +73,5 @@ describe('DeliveryReconciler', () => {
     jest.advanceTimersByTime(RECONCILE_INTERVAL_MS * 2);
 
     expect(findMany).toHaveBeenCalledTimes(2);
-    jest.useRealTimers();
   });
 });

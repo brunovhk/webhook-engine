@@ -14,6 +14,8 @@ describe('SandboxService', () => {
 
   beforeEach(() => counts.clear());
 
+  afterEach(() => jest.useRealTimers());
+
   it('fails the first attempts of an event and then succeeds', async () => {
     for (let attempt = 1; attempt <= FLAKY_FAILURES; attempt += 1) {
       await expect(service.failFirstAttempts('ep', 'ev')).rejects.toThrow(
@@ -46,6 +48,5 @@ describe('SandboxService', () => {
     await waiting;
 
     expect(done).toBe(true);
-    jest.useRealTimers();
   });
 });

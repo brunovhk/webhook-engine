@@ -40,6 +40,8 @@ describe('WebhookDeliveryProcessor', () => {
     moveToDelayed.mockResolvedValue();
   });
 
+  afterEach(() => jest.useRealTimers());
+
   it('delivers with the retry budget the job was queued for', async () => {
     await processor.process(job({ deliveryId: 'd1', retryBase: 3 }));
 
@@ -73,7 +75,6 @@ describe('WebhookDeliveryProcessor', () => {
       slotAt: 10_500,
     });
     expect(moveToDelayed).toHaveBeenCalledWith(10_500, 'token');
-    jest.useRealTimers();
   });
 
   it('lets a retryable failure reach BullMQ to be retried', async () => {
