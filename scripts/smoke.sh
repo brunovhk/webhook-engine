@@ -28,7 +28,9 @@ trap cleanup EXIT
 
 docker compose up -d --build --wait
 
-curl -fsS "$base/health" | grep -q '"status":"ok"'
+# Captured first: `grep -q` exiting early would break the pipe under pipefail.
+health=$(curl -fsS "$base/health")
+grep -q '"status":"ok"' <<<"$health"
 echo "health: ok"
 
 api_key=$(docker compose exec -T api node dist/cli/create-api-key.js --name smoke |
@@ -50,6 +52,10 @@ for _ in $(seq 1 30); do
     echo "event $event_id: DELIVERED after $(echo "$attempts" | json "['attempts'].__len__()") attempt(s)"
     curl -fsS "$base/metrics/summary" -H "X-API-Key: $api_key" >/dev/null
     exit 0
+  fi
+  # FAILED and PARTIALLY_FAILED are final: waiting longer cannot help.
+  if [ "$status" = FAILED ] || [ "$status" = PARTIALLY_FAILED ]; then
+    break
   fi
   sleep 1
 done
