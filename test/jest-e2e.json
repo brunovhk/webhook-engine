@@ -1,9 +1,28 @@
 {
   "moduleFileExtensions": ["js", "json", "ts"],
-  "rootDir": ".",
+  "rootDir": "..",
+  "roots": ["<rootDir>/test"],
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "collectCoverageFrom": [
+    "src/**/*.ts",
+    "!src/**/*.spec.ts",
+    "!src/**/*.module.ts",
+    "!src/generated/**",
+    "!src/main.ts",
+    "!src/worker.ts",
+    "!src/cli/**"
+  ],
+  "coverageDirectory": "<rootDir>/coverage/e2e",
+  "coverageThreshold": {
+    "global": {
+      "statements": 90,
+      "branches": 65,
+      "functions": 85,
+      "lines": 90
+    }
   }
 }

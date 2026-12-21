@@ -1,5 +1,7 @@
 # Webhook Engine
 
+[![CI](https://github.com/brunovhk/webhook-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/brunovhk/webhook-engine/actions/workflows/ci.yml)
+
 A distributed webhook delivery engine built with NestJS, BullMQ, Redis, Prisma and PostgreSQL.
 
 TypeScript strict mode, zero `any`.
@@ -133,3 +135,23 @@ npm test
 npm run test:e2e   # requires PostgreSQL and Redis
 npm run build
 ```
+
+Add coverage with `npm run test:cov` (unit tests) and `npm run test:e2e:cov`
+(end-to-end tests). Each fails if coverage drops below its minimum, set in the
+`jest` section of `package.json` and in `test/jest-e2e.json`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+
+| Job | What it does |
+|---|---|
+| `quality` | With PostgreSQL 16 and Redis 7: applies the migrations, then lint, type-check, unit tests with coverage, end-to-end tests with coverage and the production build. The coverage report is attached to the run. |
+| `docker-smoke` | Builds the images, starts the Compose stack, delivers one event to a sandbox receiver and checks the result. |
+
+Actions are pinned to commit SHAs and Dependabot (`.github/dependabot.yml`)
+proposes weekly updates for them, for npm packages and for the Docker base image.
+
+Secrets are generated on each run and never stored in the repository. To run
+the smoke test locally, stop anything using ports 3000, 5432 and 6379, then run
+`scripts/smoke.sh`: it uses its own Compose project and removes it afterwards.
