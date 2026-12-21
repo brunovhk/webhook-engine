@@ -172,7 +172,7 @@ The seed fills the live demo tenant with three protected sandbox endpoints and d
 docker compose exec api npx prisma db seed
 ```
 
-It is safe to run again: it rewrites the same rows, so the demo goes back to this state. It keeps no secrets in the repository: endpoint secrets are derived from `SECRET_ENCRYPTION_KEY`. To also create an API key for the demo tenant, set `SEED_API_KEY` (`whk_` plus 40 or more characters); only its hash is stored.
+It is safe to run again: it rewrites the same rows, so the demo goes back to this state. The history is placed just before the time you run it (rounded down to the hour), so the default 24 hour metrics already show it. It keeps no secrets in the repository: endpoint secrets are derived from `SECRET_ENCRYPTION_KEY`. To also create an API key for the demo tenant, set `SEED_API_KEY` (`whk_` plus 40 or more characters); only its hash is stored.
 
 ## Quickstart: try it in five minutes with Swagger UI
 
@@ -208,7 +208,7 @@ The full reference, with examples, is the Swagger UI at `/docs`.
 | `POST` | `/endpoints/:id/rotate-secret` | Rotate the secret (`gracePeriodSeconds`) |
 | `POST` | `/events` | Ingest an event and fan it out |
 | `GET` | `/events` | Events, filtered by `status`, `eventType`, `endpointId`, `from`, `to` |
-| `GET` | `/events/:id/attempts` | Attempt history of an event (`page`, `limit`) |
+| `GET` | `/events/:id/attempts` | Attempt history of an event, 20 per page (`page`, `limit` up to 100) |
 | `GET` | `/dlq` | Dead-lettered deliveries with the last attempt |
 | `GET` | `/metrics/summary` | Success rate, latency, pending and dead-lettered counts |
 | `POST` | `/events/:id/replay` | Replay failed deliveries of an event |
@@ -306,7 +306,8 @@ With Express, read the body as raw bytes before any JSON parsing, and answer `2x
 ```ts
 app.post('/webhooks', express.raw({ type: 'application/json' }), (req, res) => {
   const signature = req.header('X-Webhook-Signature') ?? '';
-  if (!verifyWebhook(req.body.toString('utf8'), signature, process.env.WEBHOOK_SECRET)) {
+  const secret = process.env.WEBHOOK_SECRET ?? '';
+  if (!verifyWebhook(req.body.toString('utf8'), signature, secret)) {
     return res.sendStatus(401);
   }
   // Deduplicate on the X-Webhook-Id header, then handle the event.
@@ -357,6 +358,8 @@ npm run start:dev
 # in another terminal
 npm run build && npm run start:worker
 ```
+
+The demo seed runs the compiled code, so build first: `npm run build && npx prisma db seed`.
 
 ## Quality checks
 
