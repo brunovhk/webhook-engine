@@ -37,6 +37,8 @@ local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 
 redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+-- A caller booking again gives up its old slot first.
+redis.call('ZREM', key, ARGV[3])
 local count = redis.call('ZCARD', key)
 local slot = now
 if count >= max then
@@ -60,9 +62,17 @@ export class RateLimiterService {
     return this.run(SLIDING_WINDOW, key, max, windowMs);
   }
 
-  /** Always takes a slot and returns how long until it opens. */
-  async reserve(key: string, max: number, windowMs: number): Promise<number> {
-    return this.run(RESERVE_SLOT, key, max, windowMs);
+  /**
+   * Always takes a slot and returns how long until it opens. `owner` holds at
+   * most one slot per key.
+   */
+  async reserve(
+    key: string,
+    max: number,
+    windowMs: number,
+    owner: string,
+  ): Promise<number> {
+    return this.run(RESERVE_SLOT, key, max, windowMs, owner);
   }
 
   private async run(
@@ -70,12 +80,13 @@ export class RateLimiterService {
     key: string,
     max: number,
     windowMs: number,
+    member: string = randomUUID(),
   ): Promise<number> {
     const prefix = this.config.get('QUEUE_PREFIX', { infer: true });
     const result = await this.redis.evaluate(
       script,
       [`${prefix}:ratelimit:${key}`],
-      [windowMs, max, randomUUID()],
+      [windowMs, max, member],
     );
     return Number(result);
   }

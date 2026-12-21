@@ -164,19 +164,26 @@ export class DeliveryService {
     const booked =
       lateness <= Math.min(MAX_SLOT_LATENESS_MS, rateLimitWindowMs);
 
-    let delayMs = booked
-      ? 0
-      : await this.limiter.reserve(
-          `${key}:schedule`,
-          rateLimitMax,
-          rateLimitWindowMs,
-        );
+    const book = (): Promise<number> =>
+      this.limiter.reserve(
+        `${key}:schedule`,
+        rateLimitMax,
+        rateLimitWindowMs,
+        id,
+      );
+
+    let delayMs = booked ? 0 : await book();
     if (delayMs === 0) {
       delayMs = await this.limiter.consume(
         `${key}:sent`,
         rateLimitMax,
         rateLimitWindowMs,
       );
+      // Far from free means the schedule no longer matches what was sent (a
+      // lowered limit, say): take a new place so jobs do not retry together.
+      if (delayMs > rateLimitWindowMs / 2) {
+        delayMs = Math.max(delayMs, await book());
+      }
     }
     if (delayMs === 0) {
       return;
@@ -196,7 +203,8 @@ export class DeliveryService {
     const refused = (error: unknown): SendResult => ({
       error: error instanceof Error ? error.message : String(error),
       blocked: true,
-      latencyMs: 0,
+      // Nothing was sent, so there is no latency to average.
+      latencyMs: null,
     });
 
     // The policy may have changed since the endpoint was registered.
@@ -263,7 +271,7 @@ export class DeliveryService {
       attemptNumber: number;
       status: DeliveryStatus;
       httpStatusCode?: number;
-      latencyMs: number;
+      latencyMs: number | null;
       responseBodySnippet?: string;
       errorMessage: string | null;
       startedAt: Date;

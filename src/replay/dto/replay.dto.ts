@@ -7,6 +7,7 @@ import {
   IsUUID,
   Max,
   MaxLength,
+  NotContains,
   Min,
 } from 'class-validator';
 import { OptionalButNotNull } from '../../common/dto/validators';
@@ -26,6 +27,7 @@ export class ReplayDeadLettersDto extends ReplayEventDto {
   @OptionalButNotNull()
   @IsString()
   @MaxLength(128)
+  @NotContains('\u0000')
   eventType?: string;
 
   @ApiPropertyOptional({ example: '2026-01-01T00:00:00.000Z' })

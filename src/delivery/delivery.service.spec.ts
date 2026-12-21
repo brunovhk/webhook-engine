@@ -175,4 +175,16 @@ describe('DeliveryService target protection', () => {
     ).rejects.toThrow(ThrottledDeliveryError);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('books a new slot when the send window is far from free', async () => {
+    consume.mockResolvedValue(900);
+    reserve.mockResolvedValue(5000);
+
+    await expect(
+      deliver('development', false, 'http://localhost', {
+        limit: 1,
+        slotAt: Date.now(),
+      }),
+    ).rejects.toMatchObject({ delayMs: 5000 });
+  });
 });

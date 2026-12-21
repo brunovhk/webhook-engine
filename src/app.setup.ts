@@ -25,6 +25,7 @@ export function configureApp(app: INestApplication): void {
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,
+    exposedHeaders: ['Retry-After', 'Idempotent-Replayed'],
   });
   app.enableShutdownHooks();
   setupDocs(app);

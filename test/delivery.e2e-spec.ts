@@ -578,4 +578,20 @@ describe('Event delivery (e2e)', () => {
       expect((await settled(id)).deliveries[0]?.attemptCount).toBe(2);
     }
   }, 20_000);
+
+  it('rejects a NUL character in the event type filters', async () => {
+    const apiKey = await createTenant();
+
+    for (const path of ['/events', '/dlq']) {
+      await http()
+        .get(`${path}?eventType=%00`)
+        .set('X-API-Key', apiKey)
+        .expect(400);
+    }
+    await http()
+      .post('/dlq/replay')
+      .set('X-API-Key', apiKey)
+      .send({ eventType: '\u0000' })
+      .expect(400);
+  });
 });

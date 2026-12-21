@@ -52,7 +52,7 @@ describe('Rate limiting (e2e)', () => {
 
     const delays: number[] = [];
     for (let i = 0; i < 6; i += 1) {
-      delays.push(await limiter.reserve('reserve', 2, 10_000));
+      delays.push(await limiter.reserve('reserve', 2, 10_000, `job-${i}`));
     }
 
     expect(delays.slice(0, 2)).toEqual([0, 0]);
@@ -61,6 +61,13 @@ describe('Rate limiting (e2e)', () => {
       expect(delay).toBeGreaterThan(window * 10_000 - 500);
       expect(delay).toBeLessThanOrEqual(window * 10_000);
     }
+  });
+
+  it('does not count a booking against its own owner', async () => {
+    const limiter = app.get(RateLimiterService, { strict: false });
+
+    expect(await limiter.reserve('rebook', 1, 10_000, 'job')).toBe(0);
+    expect(await limiter.reserve('rebook', 1, 10_000, 'job')).toBe(0);
   });
 
   it('limits ingestion per tenant', async () => {

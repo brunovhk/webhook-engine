@@ -19,7 +19,8 @@ export interface SendResult {
   responseSnippet?: string;
   error?: string;
   blocked?: boolean;
-  latencyMs: number;
+  /** Null when nothing was sent. */
+  latencyMs: number | null;
 }
 
 class BlockedAddressError extends Error {

@@ -7,6 +7,7 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  NotContains,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { EventStatus } from '../../generated/prisma/enums';
@@ -21,6 +22,7 @@ export class ListDeadLettersQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(128)
+  @NotContains('\u0000')
   eventType?: string;
 }
 
