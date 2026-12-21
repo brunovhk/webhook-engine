@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,7 +41,11 @@ function version(): string {
       readFileSync(join(__dirname, '..', 'package.json'), 'utf8'),
     ) as { version?: string };
     return manifest.version ?? '0.0.0';
-  } catch {
+  } catch (error) {
+    Logger.warn(
+      `Could not read the version from package.json: ${String(error)}`,
+      'Docs',
+    );
     return '0.0.0';
   }
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -54,7 +55,10 @@ describe('API documentation (e2e)', () => {
   it('describes the API, authentication and delivery headers', () => {
     const { description, version } = document.info;
 
-    expect(version).toMatch(/^\d+\.\d+\.\d+/);
+    const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      version: string;
+    };
+    expect(version).toBe(manifest.version);
     for (const text of [
       'X-API-Key',
       'X-Webhook-Id',
