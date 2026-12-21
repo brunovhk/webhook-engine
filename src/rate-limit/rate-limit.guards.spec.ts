@@ -39,6 +39,16 @@ describe('rate limit guards', () => {
     expect(consume).toHaveBeenCalledWith(key, max, 60_000);
   });
 
+  it('limits demo sessions per IPv6 network, not per address', async () => {
+    const guard = new DemoSessionRateLimitGuard(limiter, config);
+
+    await guard.canActivate(context({ ip: '2001:db8:1:2:aaaa::1' }));
+    await guard.canActivate(context({ ip: '2001:db8:1:2:bbbb::2' }));
+
+    const keys = consume.mock.calls.map(([key]) => key);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
   it('limits demo sessions per client address', async () => {
     const guard = new DemoSessionRateLimitGuard(limiter, config);
 
