@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
+import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import {
   ListDeadLettersQueryDto,
   ListEventsQueryDto,
@@ -53,8 +54,9 @@ export class ObservabilityController {
   findAttempts(
     @CurrentTenant() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
   ): Promise<EventAttemptsResponseDto> {
-    return this.observability.findAttempts(tenantId, id);
+    return this.observability.findAttempts(tenantId, id, query);
   }
 
   @Get('dlq')

@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { pageArgs, pageMeta } from '../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  pageArgs,
+  pageMeta,
+} from '../common/dto/pagination.dto';
 import { DeliveryAttempt, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -65,6 +69,7 @@ export class ObservabilityService {
   async findAttempts(
     tenantId: string,
     eventId: string,
+    query: PaginationQueryDto,
   ): Promise<EventAttemptsResponseDto> {
     const event: EventDto | null = await this.prisma.webhookEvent.findFirst({
       where: { id: eventId, tenantId },
@@ -73,11 +78,27 @@ export class ObservabilityService {
     if (!event) {
       throw new NotFoundException('Event not found');
     }
-    const attempts = await this.prisma.deliveryAttempt.findMany({
-      where: { delivery: { eventId } },
-      include: { delivery: { include: { endpoint: true } } },
-      orderBy: [{ startedAt: 'asc' }, { attemptNumber: 'asc' }],
-    });
+    const where = { delivery: { eventId } };
+    const [attempts, total] = await this.prisma.$transaction([
+      this.prisma.deliveryAttempt.findMany({
+        where,
+        include: {
+          delivery: {
+            select: {
+              endpointId: true,
+              endpoint: { select: { url: true } },
+            },
+          },
+        },
+        orderBy: [
+          { startedAt: 'asc' },
+          { attemptNumber: 'asc' },
+          { id: 'asc' },
+        ],
+        ...pageArgs(query),
+      }),
+      this.prisma.deliveryAttempt.count({ where }),
+    ]);
 
     return {
       event,
@@ -86,6 +107,7 @@ export class ObservabilityService {
         endpointId: attempt.delivery.endpointId,
         endpointUrl: attempt.delivery.endpoint.url,
       })),
+      meta: pageMeta(query, total),
     };
   }
 
