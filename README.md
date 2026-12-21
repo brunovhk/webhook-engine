@@ -149,7 +149,9 @@ Add coverage with `npm run test:cov` (unit tests) and `npm run test:e2e:cov`
 | `quality` | With PostgreSQL 16 and Redis 7: applies the migrations, then lint, type-check, unit tests with coverage, end-to-end tests with coverage and the production build. The coverage report is attached to the run. |
 | `docker-smoke` | Builds the images, starts the Compose stack, delivers one event to a sandbox receiver and checks the result. |
 
+Actions are pinned to commit SHAs and Dependabot (`.github/dependabot.yml`)
+proposes weekly updates for them, for npm packages and for the Docker base image.
+
 Secrets are generated on each run and never stored in the repository. To run
 the smoke test locally, stop anything using ports 3000, 5432 and 6379, then run
 `scripts/smoke.sh`: it uses its own Compose project and removes it afterwards.
-
