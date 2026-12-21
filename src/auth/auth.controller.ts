@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
+import { ApiError } from '../common/api-error';
 import { Env } from '../config/env';
 import { DemoSessionRateLimitGuard } from '../rate-limit/demo-session-rate-limit.guard';
 import { DemoEnabledGuard } from './demo-enabled.guard';
@@ -32,10 +33,10 @@ export class AuthController {
 
   @Post('demo-session')
   @UseGuards(DemoSessionRateLimitGuard)
-  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS })
+  @ApiError(HttpStatus.TOO_MANY_REQUESTS)
   @ApiOperation({ summary: 'Start a cookie session for the demo tenant' })
   @ApiResponse({ status: HttpStatus.CREATED, type: DemoSessionResponseDto })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Demo disabled' })
+  @ApiError(HttpStatus.NOT_FOUND, 'Demo disabled')
   async createDemoSession(
     @Res({ passthrough: true }) response: Response,
   ): Promise<DemoSessionResponseDto> {
@@ -51,8 +52,8 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'End the current demo session' })
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Bad origin' })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Demo disabled' })
+  @ApiError(HttpStatus.FORBIDDEN, 'Bad origin')
+  @ApiError(HttpStatus.NOT_FOUND, 'Demo disabled')
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
