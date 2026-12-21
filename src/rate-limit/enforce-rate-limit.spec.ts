@@ -38,4 +38,15 @@ describe('enforcePerMinute', () => {
 
     await expect(enforce()).resolves.toBeUndefined();
   });
+
+  it('fails open when Redis never answers', async () => {
+    jest.useFakeTimers();
+    consume.mockImplementation(() => new Promise(() => undefined));
+
+    const result = enforce();
+    await jest.advanceTimersByTimeAsync(5000);
+
+    await expect(result).resolves.toBeUndefined();
+    jest.useRealTimers();
+  }, 1000);
 });

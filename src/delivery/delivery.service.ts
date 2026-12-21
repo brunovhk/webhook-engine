@@ -53,7 +53,7 @@ export class ThrottledDeliveryError extends Error {
 }
 
 // A job woken later than this after its slot (a stopped or overloaded worker)
-// books a new one, so that overdue jobs do not all go out at once.
+// is overdue: if the send window refuses it, it books a new slot.
 const MAX_SLOT_LATENESS_MS = 1000;
 
 @Injectable()
@@ -158,30 +158,28 @@ export class DeliveryService {
     if (rateLimitMax === null || rateLimitWindowMs === null) {
       return;
     }
-    // Keyed by the settings too, so changing them starts a fresh schedule.
-    const key = `endpoint:${endpoint.id}:${rateLimitMax}:${rateLimitWindowMs}`;
-    const lateness = slotAt === undefined ? Infinity : Date.now() - slotAt;
-    const booked =
-      lateness <= Math.min(MAX_SLOT_LATENESS_MS, rateLimitWindowMs);
-
+    // The schedule restarts when the settings change. What was sent does not.
     const book = (): Promise<number> =>
       this.limiter.reserve(
-        `${key}:schedule`,
+        `endpoint:${endpoint.id}:${rateLimitMax}:${rateLimitWindowMs}:schedule`,
         rateLimitMax,
         rateLimitWindowMs,
         id,
       );
+    const late =
+      slotAt !== undefined &&
+      Date.now() - slotAt > Math.min(MAX_SLOT_LATENESS_MS, rateLimitWindowMs);
 
-    let delayMs = booked ? 0 : await book();
+    let delayMs = slotAt === undefined ? await book() : 0;
     if (delayMs === 0) {
       delayMs = await this.limiter.consume(
-        `${key}:sent`,
+        `endpoint:${endpoint.id}:sent`,
         rateLimitMax,
         rateLimitWindowMs,
       );
-      // Far from free means the schedule no longer matches what was sent (a
-      // lowered limit, say): take a new place so jobs do not retry together.
-      if (delayMs > rateLimitWindowMs / 2) {
+      // A refused job takes a new place if it is overdue, or if the window is
+      // far from free (a lowered limit, say), so jobs do not retry together.
+      if (delayMs > 0 && (late || delayMs > rateLimitWindowMs / 2)) {
         delayMs = Math.max(delayMs, await book());
       }
     }

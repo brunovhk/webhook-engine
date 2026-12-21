@@ -30,13 +30,19 @@ export class ReplayDeadLettersDto extends ReplayEventDto {
   @NotContains('\u0000')
   eventType?: string;
 
-  @ApiPropertyOptional({ example: '2026-01-01T00:00:00.000Z' })
+  @ApiPropertyOptional({
+    example: '2026-01-01T00:00:00.000Z',
+    description: 'Deliveries created at or after this time',
+  })
   @OptionalButNotNull()
   @Type(() => Date)
   @IsDate()
   from?: Date;
 
-  @ApiPropertyOptional({ example: '2026-01-31T23:59:59.000Z' })
+  @ApiPropertyOptional({
+    example: '2026-01-31T23:59:59.000Z',
+    description: 'Deliveries created at or before this time',
+  })
   @OptionalButNotNull()
   @Type(() => Date)
   @IsDate()

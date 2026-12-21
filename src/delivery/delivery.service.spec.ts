@@ -152,7 +152,18 @@ describe('DeliveryService target protection', () => {
     expect(reserve).not.toHaveBeenCalled();
   });
 
-  it('books again when a job wakes long after its slot', async () => {
+  it('sends a late job when the send window is free', async () => {
+    const request = await deliver('development', false, 'http://localhost', {
+      limit: 1,
+      slotAt: Date.now() - 60_000,
+    });
+
+    expect(request).toBeDefined();
+    expect(reserve).not.toHaveBeenCalled();
+  });
+
+  it('books again when a late job is refused', async () => {
+    consume.mockResolvedValue(120);
     reserve.mockResolvedValue(400);
 
     await expect(
@@ -186,5 +197,11 @@ describe('DeliveryService target protection', () => {
         slotAt: Date.now(),
       }),
     ).rejects.toMatchObject({ delayMs: 5000 });
+  });
+
+  it('keeps one send window per endpoint, whatever its settings', async () => {
+    await deliver('development', false, 'http://localhost', { limit: 1 });
+
+    expect(consume.mock.calls[0]?.[0]).toMatch(/^endpoint:[^:]+:sent$/);
   });
 });
