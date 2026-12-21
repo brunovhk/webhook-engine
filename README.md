@@ -172,7 +172,7 @@ The seed fills the live demo tenant with three protected sandbox endpoints and d
 docker compose exec api npx prisma db seed
 ```
 
-It is safe to run again: it rewrites the same rows, so the demo goes back to this state. The history is placed just before the time you run it (rounded down to the hour), so the default 24 hour metrics already show it. It keeps no secrets in the repository: endpoint secrets are derived from `SECRET_ENCRYPTION_KEY`. To also create an API key for the demo tenant, set `SEED_API_KEY` (`whk_` plus 40 or more characters); only its hash is stored.
+It is safe to run again: it rewrites its own rows, so the seeded endpoints, events and dead letters go back to this state. Anything you created yourself in the tenant stays, and so do jobs already queued for a seeded delivery. Ids, secrets and the shape of the history are fixed; only the timestamps move: they are placed just before the time you run it (rounded down to the hour), so the default 24 hour metrics already show it. It keeps no secrets in the repository: endpoint secrets are derived from `SECRET_ENCRYPTION_KEY`. To also create an API key for the demo tenant, set `SEED_API_KEY` in `.env` (`whk_` plus 40 or more characters); only its hash is stored.
 
 ## Quickstart: try it in five minutes with Swagger UI
 
@@ -215,6 +215,8 @@ The full reference, with examples, is the Swagger UI at `/docs`.
 | `POST` | `/dlq/replay` | Replay dead-lettered deliveries in bulk (up to 500) |
 | `POST` | `/auth/demo-session` | Start a demo cookie session (live demo only) |
 | `GET` | `/health` | PostgreSQL and Redis status |
+
+`GET /events/:id/attempts` returns the first 20 attempts unless you ask for more: follow `meta.totalPages` to read them all.
 
 Errors always have the body `{ "statusCode", "message", "error" }`.
 
