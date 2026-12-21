@@ -2,7 +2,7 @@ import { hashApiKey } from '../auth/api-key';
 import { DEMO_TENANT_ID } from '../auth/session.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecretCipher } from '../signing/secret-cipher.service';
-import { buildDemoData, seedId } from './demo-data';
+import { buildDemoData, seedEpoch, seedId } from './demo-data';
 
 export interface SeedOptions {
   sandboxBaseUrl: string;
@@ -12,6 +12,8 @@ export interface SeedOptions {
   tenantId?: string;
   /** Only its hash is stored. Left out, no API key is created. */
   apiKey?: string;
+  /** The history is placed just before this. Defaults to the current time. */
+  now?: Date;
 }
 
 export interface SeedSummary {
@@ -46,6 +48,7 @@ export async function runSeed(
     tenantId,
     options.sandboxBaseUrl,
     options.encryptionKey,
+    seedEpoch(options.now ?? new Date()),
   );
   const deliveries = data.events.flatMap(({ deliveries: items }) => items);
   const attempts = deliveries.flatMap(({ attempts: items }) => items);
@@ -82,17 +85,13 @@ export async function runSeed(
           eventType: event.eventType,
           payload: event.payload,
           status: event.status,
+          createdAt: event.createdAt,
           updatedAt: event.createdAt,
         };
         await tx.webhookEvent.upsert({
           where: { id: event.id },
           update: fields,
-          create: {
-            id: event.id,
-            tenantId,
-            createdAt: event.createdAt,
-            ...fields,
-          },
+          create: { id: event.id, tenantId, ...fields },
         });
         for (const delivery of event.deliveries) {
           const deliveryFields = {
@@ -101,6 +100,7 @@ export async function runSeed(
             retryBase: 0,
             lastError: delivery.lastError,
             nextAttemptAt: null,
+            createdAt: delivery.createdAt,
             updatedAt: delivery.updatedAt,
           };
           await tx.delivery.upsert({
@@ -110,21 +110,16 @@ export async function runSeed(
               id: delivery.id,
               eventId: event.id,
               endpointId: delivery.endpointId,
-              createdAt: delivery.createdAt,
               ...deliveryFields,
             },
           });
           for (const attempt of delivery.attempts) {
-            const { id, ...attemptFields } = attempt;
+            const { id, ...rest } = attempt;
+            const attemptFields = { ...rest, createdAt: attempt.startedAt };
             await tx.deliveryAttempt.upsert({
               where: { id },
               update: attemptFields,
-              create: {
-                id,
-                deliveryId: delivery.id,
-                createdAt: attempt.startedAt,
-                ...attemptFields,
-              },
+              create: { id, deliveryId: delivery.id, ...attemptFields },
             });
           }
         }
@@ -139,6 +134,14 @@ export async function runSeed(
       });
 
       if (options.apiKey !== undefined) {
+        const apiKeyId = seedId(tenantId, 'api-key');
+        const holder = await tx.apiKey.findUnique({
+          where: { keyHash: hashApiKey(options.apiKey) },
+          select: { id: true },
+        });
+        if (holder && holder.id !== apiKeyId) {
+          throw new Error('SEED_API_KEY is already used by another API key');
+        }
         const fields = {
           name: 'seed',
           keyHash: hashApiKey(options.apiKey),
@@ -146,9 +149,9 @@ export async function runSeed(
           revokedAt: null,
         };
         await tx.apiKey.upsert({
-          where: { id: seedId(tenantId, 'api-key') },
+          where: { id: apiKeyId },
           update: fields,
-          create: { id: seedId(tenantId, 'api-key'), tenantId, ...fields },
+          create: { id: apiKeyId, tenantId, ...fields },
         });
       }
     },

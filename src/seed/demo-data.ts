@@ -2,10 +2,17 @@ import { createHash, createHmac } from 'node:crypto';
 import { deriveEventStatus } from '../delivery/domain/event-status';
 import { DeliveryStatus, EventStatus } from '../generated/prisma/enums';
 
-/** Every timestamp is relative to this, so the data never depends on the clock. */
-export const SEED_EPOCH = new Date('2026-01-01T12:00:00.000Z');
-
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * The moment the history is counted back from. Rounded down to the hour, so the
+ * data is the same for every run within the hour, and always recent enough for
+ * the default 24 hour metrics window to show it.
+ */
+export function seedEpoch(now: Date): Date {
+  return new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
+}
 
 export interface SeedEndpoint {
   id: string;
@@ -82,9 +89,6 @@ export function deriveSecret(key: Buffer, label: string): string {
   return `whsec_${digest}`;
 }
 
-const at = (minutesBefore: number): Date =>
-  new Date(SEED_EPOCH.getTime() - minutesBefore * MINUTE_MS);
-
 interface AttemptPlan {
   statusCode: number;
   latencyMs: number;
@@ -102,7 +106,11 @@ export function buildDemoData(
   namespace: string,
   sandboxBaseUrl: string,
   secretKey: Buffer,
+  epoch: Date,
 ): DemoData {
+  const at = (minutesBefore: number): Date =>
+    new Date(epoch.getTime() - minutesBefore * MINUTE_MS);
+
   const endpoint = (
     receiver: SeedEndpoint['receiver'],
     description: string,

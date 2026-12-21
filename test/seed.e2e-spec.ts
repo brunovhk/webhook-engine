@@ -82,6 +82,22 @@ describe('Seed (e2e)', () => {
     expect(stored?.secret).not.toContain('whsec_');
   });
 
+  it('explains when the API key already belongs to another key', async () => {
+    const other = await prisma.tenant.create({
+      data: { name: 'seed-conflict' },
+    });
+    const { key: taken, keyHash, keyPrefix } = generateApiKey();
+    await prisma.apiKey.create({
+      data: { tenantId: other.id, name: 'cli', keyHash, keyPrefix },
+    });
+
+    await expect(
+      runSeed(prisma, cipher, options({ apiKey: taken })),
+    ).rejects.toThrow('already used by another API key');
+
+    await prisma.tenant.delete({ where: { id: other.id } });
+  });
+
   it('protects the seeded endpoints from changes', async () => {
     const endpoints = await prisma.webhookEndpoint.findMany({
       where: { tenantId },
@@ -117,9 +133,8 @@ describe('Seed (e2e)', () => {
     const dlq = await get('/dlq').expect(200);
     expect((dlq.body as { meta: { total: number } }).meta.total).toBe(4);
 
-    const metrics = await get(
-      '/metrics/summary?from=2025-12-31T00:00:00Z&to=2026-01-02T00:00:00Z',
-    ).expect(200);
+    // No window given: the default last 24 hours must already show the history.
+    const metrics = await get('/metrics/summary').expect(200);
     expect(metrics.body).toMatchObject({
       deliveries: { total: 11, succeeded: 7, deadLettered: 4, pending: 0 },
       dlqCount: 4,

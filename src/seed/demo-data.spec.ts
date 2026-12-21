@@ -1,14 +1,54 @@
 import { randomBytes } from 'node:crypto';
 import { deriveEventStatus } from '../delivery/domain/event-status';
-import { buildDemoData, DemoData, deriveSecret, seedId } from './demo-data';
+import {
+  buildDemoData,
+  DemoData,
+  deriveSecret,
+  seedEpoch,
+  seedId,
+} from './demo-data';
 
 describe('demo data', () => {
   const key = randomBytes(32);
-  const build = (namespace = 'tenant-a', secretKey = key): DemoData =>
-    buildDemoData(namespace, 'http://api:3000', secretKey);
+  const epoch = new Date('2026-06-15T12:00:00.000Z');
+  const build = (
+    namespace = 'tenant-a',
+    secretKey = key,
+    at = epoch,
+  ): DemoData => buildDemoData(namespace, 'http://api:3000', secretKey, at);
 
   it('is the same on every run', () => {
     expect(build()).toEqual(build());
+  });
+
+  it('keeps the whole history inside the default 24 hour metrics window', () => {
+    const times = build().events.flatMap((event) => [
+      event.createdAt,
+      ...event.deliveries.flatMap(({ attempts }) =>
+        attempts.flatMap(({ startedAt, completedAt }) => [
+          startedAt,
+          completedAt,
+        ]),
+      ),
+    ]);
+
+    for (const time of times) {
+      expect(time.getTime()).toBeLessThanOrEqual(epoch.getTime());
+      expect(epoch.getTime() - time.getTime()).toBeLessThan(24 * 3_600_000);
+    }
+  });
+
+  it('moves with the date it is built for and nothing else', () => {
+    const later = new Date(epoch.getTime() + 3 * 86_400_000);
+    const first = build();
+    const second = build('tenant-a', key, later);
+
+    expect(second.events.map(({ id }) => id)).toEqual(
+      first.events.map(({ id }) => id),
+    );
+    expect(second.events[0]?.createdAt.getTime()).toBe(
+      (first.events[0]?.createdAt.getTime() ?? 0) + 3 * 86_400_000,
+    );
   });
 
   it('uses valid, unique ids', () => {
@@ -115,6 +155,17 @@ describe('demo data', () => {
       'FAILED',
       'SUCCESS',
     ]);
+  });
+});
+
+describe('seedEpoch', () => {
+  it('rounds down to the hour, so runs in the same hour agree', () => {
+    expect(seedEpoch(new Date('2026-06-15T12:59:59.999Z')).toISOString()).toBe(
+      '2026-06-15T12:00:00.000Z',
+    );
+    expect(seedEpoch(new Date('2026-06-15T12:00:00.000Z')).toISOString()).toBe(
+      '2026-06-15T12:00:00.000Z',
+    );
   });
 });
 
