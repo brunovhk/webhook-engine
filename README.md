@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/cover.png" alt="Webhook Engine: reliable, signed webhook delivery with retries, rate limits, a dead-letter queue and replay" width="100%">
+</p>
+
 # Webhook Engine
 
 [![CI](https://github.com/brunovhk/webhook-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/brunovhk/webhook-engine/actions/workflows/ci.yml)

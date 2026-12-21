@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Webhook Engine: reliable, signed webhook delivery">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#111c33"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2dd4bf"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif; }
+    .title { font-size: 84px; font-weight: 700; fill: #f8fafc; }
+    .tagline { font-size: 30px; fill: #cbd5e1; }
+    .pill { fill: #16233f; stroke: #2a3b61; stroke-width: 1.5; }
+    .pill-text { font-size: 20px; fill: #cbd5e1; }
+    .box { fill: #16233f; stroke: #2dd4bf; stroke-width: 2; }
+    .box-dlq { fill: #16233f; stroke: #94a3b8; stroke-width: 2; stroke-dasharray: 8 6; }
+    .box-title { font-size: 26px; font-weight: 700; fill: #f8fafc; }
+    .box-sub { font-size: 17px; fill: #94a3b8; }
+    .flow { stroke: #2dd4bf; stroke-width: 3; fill: none; }
+    .flow-dim { stroke: #94a3b8; stroke-width: 3; fill: none; stroke-dasharray: 8 6; }
+  </style>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect x="80" y="96" width="72" height="7" rx="3.5" fill="#2dd4bf"/>
+
+  <text x="80" y="196" class="title">Webhook Engine</text>
+  <text x="80" y="256" class="tagline">Reliable, signed webhook delivery with retries, rate limits,</text>
+  <text x="80" y="296" class="tagline">a dead-letter queue and replay.</text>
+
+  <g transform="translate(0 10)">
+    <rect x="80" y="324" width="112" height="40" rx="20" class="pill"/>
+    <text x="136" y="351" class="pill-text" text-anchor="middle">NestJS</text>
+    <rect x="204" y="324" width="116" height="40" rx="20" class="pill"/>
+    <text x="262" y="351" class="pill-text" text-anchor="middle">BullMQ</text>
+    <rect x="332" y="324" width="100" height="40" rx="20" class="pill"/>
+    <text x="382" y="351" class="pill-text" text-anchor="middle">Redis</text>
+    <rect x="444" y="324" width="152" height="40" rx="20" class="pill"/>
+    <text x="520" y="351" class="pill-text" text-anchor="middle">PostgreSQL</text>
+    <rect x="608" y="324" width="108" height="40" rx="20" class="pill"/>
+    <text x="662" y="351" class="pill-text" text-anchor="middle">Prisma</text>
+  </g>
+
+  <g>
+    <rect x="80" y="430" width="230" height="86" rx="14" class="box"/>
+    <text x="195" y="468" class="box-title" text-anchor="middle">API</text>
+    <text x="195" y="496" class="box-sub" text-anchor="middle">POST /events</text>
+
+    <rect x="370" y="430" width="230" height="86" rx="14" class="box"/>
+    <text x="485" y="468" class="box-title" text-anchor="middle">Queue</text>
+    <text x="485" y="496" class="box-sub" text-anchor="middle">BullMQ on Redis</text>
+
+    <rect x="660" y="430" width="230" height="86" rx="14" class="box"/>
+    <text x="775" y="468" class="box-title" text-anchor="middle">Worker</text>
+    <text x="775" y="496" class="box-sub" text-anchor="middle">retries and rate limits</text>
+
+    <rect x="950" y="430" width="230" height="86" rx="14" class="box"/>
+    <text x="1065" y="468" class="box-title" text-anchor="middle">Your endpoint</text>
+    <text x="1065" y="496" class="box-sub" text-anchor="middle">HMAC-SHA256 signed</text>
+
+    <line x1="312" y1="473" x2="366" y2="473" class="flow" marker-end="url(#arrow)"/>
+    <line x1="602" y1="473" x2="656" y2="473" class="flow" marker-end="url(#arrow)"/>
+    <line x1="892" y1="473" x2="946" y2="473" class="flow" marker-end="url(#arrow)"/>
+
+    <line x1="775" y1="518" x2="775" y2="542" class="flow-dim"/>
+    <path d="M767 540 L783 540 L775 554 z" fill="#94a3b8"/>
+    <rect x="620" y="558" width="310" height="44" rx="12" class="box-dlq"/>
+    <text x="775" y="586" class="box-sub" text-anchor="middle" style="fill:#cbd5e1">Dead-letter queue and replay</text>
+  </g>
+</svg>
