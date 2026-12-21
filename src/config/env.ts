@@ -54,6 +54,26 @@ export const envSchema = z.object({
     .min(1)
     .max(60_000)
     .default(2000),
+  INGEST_RATE_LIMIT_PER_MINUTE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100_000)
+    .default(600),
+  DEMO_SESSION_RATE_LIMIT_PER_MINUTE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(10),
+  REPLAY_RATE_LIMIT_PER_MINUTE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(10),
+  // Number of reverse proxies in front of the API, used to find the client IP.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   SANDBOX_BASE_URL: z.string().refine(isOrigin, {
     message: 'must be an http(s) origin without path',
   }),

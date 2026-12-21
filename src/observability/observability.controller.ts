@@ -1,0 +1,79 @@
+import {
+  Controller,
+  Get,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiOperation,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
+import { AuthGuard } from '../auth/auth.guard';
+import { CurrentTenant } from '../auth/current-tenant.decorator';
+import {
+  ListDeadLettersQueryDto,
+  ListEventsQueryDto,
+  MetricsQueryDto,
+} from './dto/queries.dto';
+import {
+  DeadLetterListResponseDto,
+  EventAttemptsResponseDto,
+  EventListResponseDto,
+  MetricsSummaryDto,
+} from './dto/responses.dto';
+import { ObservabilityService } from './observability.service';
+
+@ApiTags('observability')
+@ApiSecurity('api-key')
+@ApiResponse({ status: HttpStatus.UNAUTHORIZED })
+@Controller()
+@UseGuards(AuthGuard)
+export class ObservabilityController {
+  constructor(private readonly observability: ObservabilityService) {}
+
+  @Get('events')
+  @ApiOperation({ summary: 'List events' })
+  @ApiResponse({ status: HttpStatus.OK, type: EventListResponseDto })
+  listEvents(
+    @CurrentTenant() tenantId: string,
+    @Query() query: ListEventsQueryDto,
+  ): Promise<EventListResponseDto> {
+    return this.observability.listEvents(tenantId, query);
+  }
+
+  @Get('events/:id/attempts')
+  @ApiOperation({ summary: 'Delivery attempt history of an event' })
+  @ApiResponse({ status: HttpStatus.OK, type: EventAttemptsResponseDto })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND })
+  findAttempts(
+    @CurrentTenant() tenantId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<EventAttemptsResponseDto> {
+    return this.observability.findAttempts(tenantId, id);
+  }
+
+  @Get('dlq')
+  @ApiOperation({ summary: 'List dead-lettered deliveries' })
+  @ApiResponse({ status: HttpStatus.OK, type: DeadLetterListResponseDto })
+  listDeadLetters(
+    @CurrentTenant() tenantId: string,
+    @Query() query: ListDeadLettersQueryDto,
+  ): Promise<DeadLetterListResponseDto> {
+    return this.observability.listDeadLetters(tenantId, query);
+  }
+
+  @Get('metrics/summary')
+  @ApiOperation({ summary: 'Delivery metrics of the tenant' })
+  @ApiResponse({ status: HttpStatus.OK, type: MetricsSummaryDto })
+  summarize(
+    @CurrentTenant() tenantId: string,
+    @Query() query: MetricsQueryDto,
+  ): Promise<MetricsSummaryDto> {
+    return this.observability.summarize(tenantId, query);
+  }
+}

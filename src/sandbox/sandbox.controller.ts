@@ -17,22 +17,20 @@ import { SignatureGuard } from './signature.guard';
 
 @ApiTags('sandbox')
 @Controller('sandbox/receiver')
-@UseGuards(SandboxEnabledGuard)
+@UseGuards(SandboxEnabledGuard, SignatureGuard)
+@ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Bad signature' })
 export class SandboxController {
   constructor(private readonly sandbox: SandboxService) {}
 
   @Post('ok')
-  @UseGuards(SignatureGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify the signature and accept' })
   @ApiResponse({ status: HttpStatus.OK, type: ReceiverResponseDto })
-  @ApiResponse({ status: HttpStatus.UNAUTHORIZED })
   ok(): ReceiverResponseDto {
     return { received: true };
   }
 
   @Post('flaky')
-  @UseGuards(SignatureGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Fail the first attempts of each event' })
   @ApiResponse({ status: HttpStatus.OK, type: ReceiverResponseDto })
@@ -53,7 +51,6 @@ export class SandboxController {
   }
 
   @Post('slow')
-  @UseGuards(SignatureGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Respond after a delay' })
   @ApiResponse({ status: HttpStatus.OK, type: ReceiverResponseDto })

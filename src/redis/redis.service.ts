@@ -40,6 +40,14 @@ export class RedisService implements OnApplicationShutdown {
     return Number(results?.[0]?.[1]);
   }
 
+  async evaluate(
+    script: string,
+    keys: string[],
+    args: (string | number)[],
+  ): Promise<unknown> {
+    return this.client.eval(script, keys.length, ...keys, ...args);
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.del(key);
   }

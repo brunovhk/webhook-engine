@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PageMetaDto } from '../../common/dto/pagination.dto';
 
 export class EndpointResponseDto {
   @ApiProperty({ example: '7b0c5c3e-4a1f-4f57-9f3a-2f0b7c9a1d11' })
@@ -44,20 +45,6 @@ export class EndpointWithSecretResponseDto extends EndpointResponseDto {
     description: 'Returned only on creation and rotation.',
   })
   secret!: string;
-}
-
-export class PageMetaDto {
-  @ApiProperty({ example: 1 })
-  page!: number;
-
-  @ApiProperty({ example: 20 })
-  limit!: number;
-
-  @ApiProperty({ example: 42 })
-  total!: number;
-
-  @ApiProperty({ example: 3 })
-  totalPages!: number;
 }
 
 export class EndpointListResponseDto {

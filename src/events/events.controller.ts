@@ -19,6 +19,7 @@ import {
 import type { Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
+import { IngestRateLimitGuard } from '../rate-limit/ingest-rate-limit.guard';
 import { CreateEventDto } from './dto/create-event.dto';
 import { EventResponseDto } from './dto/event-response.dto';
 import { EventsService } from './events.service';
@@ -33,6 +34,7 @@ export class EventsController {
   constructor(private readonly events: EventsService) {}
 
   @Post()
+  @UseGuards(IngestRateLimitGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Ingest an event and fan it out to endpoints' })
   @ApiHeader({ name: 'Idempotency-Key', required: false })
@@ -45,6 +47,7 @@ export class EventsController {
   @ApiResponse({ status: HttpStatus.BAD_REQUEST })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED })
   @ApiResponse({ status: HttpStatus.CONFLICT })
+  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS })
   async create(
     @CurrentTenant() tenantId: string,
     @Body() dto: CreateEventDto,

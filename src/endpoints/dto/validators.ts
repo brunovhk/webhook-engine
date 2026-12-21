@@ -9,12 +9,9 @@ import {
   Max,
   MaxLength,
   Min,
-  ValidateIf,
 } from 'class-validator';
 
-/** Unlike `@IsOptional()`, an explicit `null` is still validated (rejected). */
-export const OptionalButNotNull = (): PropertyDecorator =>
-  ValidateIf((_, value) => value !== undefined);
+export { OptionalButNotNull } from '../../common/dto/validators';
 
 export const IsEventTypeList = (): PropertyDecorator =>
   applyDecorators(

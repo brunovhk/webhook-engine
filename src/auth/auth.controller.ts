@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
 import { Env } from '../config/env';
+import { DemoSessionRateLimitGuard } from '../rate-limit/demo-session-rate-limit.guard';
 import { DemoEnabledGuard } from './demo-enabled.guard';
 import { DemoSessionResponseDto } from './dto/demo-session-response.dto';
 import { assertTrustedOrigin, readSessionCookie } from './request';
@@ -30,6 +31,8 @@ export class AuthController {
   ) {}
 
   @Post('demo-session')
+  @UseGuards(DemoSessionRateLimitGuard)
+  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS })
   @ApiOperation({ summary: 'Start a cookie session for the demo tenant' })
   @ApiResponse({ status: HttpStatus.CREATED, type: DemoSessionResponseDto })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Demo disabled' })
