@@ -10,6 +10,12 @@ describe('clientKey', () => {
     expect(clientKey('::FFFF:203.0.113.9')).toBe('203.0.113.9');
   });
 
+  it('reads the hexadecimal form of an IPv4-mapped address too', () => {
+    expect(clientKey('::ffff:c000:201')).toBe('192.0.2.1');
+    expect(clientKey('::ffff:c633:6407')).toBe('198.51.100.7');
+    expect(clientKey('0:0:0:0:0:ffff:c000:201')).toBe('192.0.2.1');
+  });
+
   it('groups IPv6 clients by their /64 network', () => {
     const first = clientKey('2001:db8:abcd:12:1111:2222:3333:4444');
     const second = clientKey('2001:db8:abcd:12:ffff:eeee:dddd:cccc');

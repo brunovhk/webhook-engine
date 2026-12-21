@@ -1,6 +1,13 @@
 import { isIPv6 } from 'node:net';
 
 const IPV4_MAPPED = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+const IPV4_MAPPED_HEX =
+  /^(?:::|(?:0{1,4}:){5})ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i;
+
+function dotted(high: string, low: string): string {
+  const value = (parseInt(high, 16) << 16) | parseInt(low, 16);
+  return [24, 16, 8, 0].map((shift) => (value >>> shift) & 255).join('.');
+}
 
 // An embedded IPv4 tail ("::1.2.3.4") stands for the last two groups.
 function toGroups(address: string): number[] {
@@ -37,6 +44,10 @@ export function clientKey(ip: string | undefined): string {
   const mapped = IPV4_MAPPED.exec(address)?.[1];
   if (mapped) {
     return mapped;
+  }
+  const hex = IPV4_MAPPED_HEX.exec(address);
+  if (hex?.[1] && hex[2]) {
+    return dotted(hex[1], hex[2]);
   }
   if (!isIPv6(address)) {
     return address;
