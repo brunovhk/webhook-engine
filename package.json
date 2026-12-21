@@ -1,10 +1,10 @@
 {
   "name": "webhook-engine",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "Distributed webhook delivery engine (API and worker)",
   "author": "",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -20,7 +20,8 @@
     "test": "jest",
     "test:cov": "jest --coverage",
     "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --config ./test/jest-e2e.json",
-    "test:e2e:cov": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --config ./test/jest-e2e.json --coverage"
+    "test:e2e:cov": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --config ./test/jest-e2e.json --coverage",
+    "docs:erd": "DISABLE_ERD=false prisma generate && node scripts/sync-readme-erd.mjs"
   },
   "dependencies": {
     "@nestjs/bullmq": "^11.0.5",
