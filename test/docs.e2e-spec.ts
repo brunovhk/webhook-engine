@@ -67,6 +67,10 @@ describe('API documentation (e2e)', () => {
     }
   });
 
+  it('does not pin the API to one host', () => {
+    expect((document as { servers?: unknown[] }).servers ?? []).toHaveLength(0);
+  });
+
   it('gives every operation a summary', () => {
     for (const [method, path, operation] of operations()) {
       expect(`${method} ${path}: ${operation.summary ?? ''}`).toMatch(/: \S/);

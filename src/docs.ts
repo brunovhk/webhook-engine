@@ -52,7 +52,6 @@ export function setupDocs(app: INestApplication): void {
     .setDescription(DESCRIPTION.trim())
     .setVersion(version())
     .setLicense('MIT', 'https://opensource.org/licenses/MIT')
-    .addServer('http://localhost:3000', 'Local')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'X-API-Key' }, 'api-key')
     .addTag('endpoints', 'Register and manage webhook endpoints')
     .addTag('events', 'Ingest events')
