@@ -1,6 +1,16 @@
-// Copies the Prisma-generated ERD (prisma/ERD.md) into the README, between the
-// erd markers. Run through `npm run docs:erd`, which generates the ERD first.
+// Generates the ERD (prisma/ERD.md) and copies it into the README, between the
+// erd markers. Run it with `npm run docs:erd`.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+
+const generated = spawnSync('npx', ['prisma', 'generate'], {
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+  env: { ...process.env, DISABLE_ERD: 'false' },
+});
+if (generated.status !== 0) {
+  process.exit(generated.status ?? 1);
+}
 
 const START = '<!-- erd:start -->';
 const END = '<!-- erd:end -->';

@@ -21,7 +21,7 @@
     "test:cov": "jest --coverage",
     "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --config ./test/jest-e2e.json",
     "test:e2e:cov": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --config ./test/jest-e2e.json --coverage",
-    "docs:erd": "DISABLE_ERD=false prisma generate && node scripts/sync-readme-erd.mjs"
+    "docs:erd": "node scripts/sync-readme-erd.mjs"
   },
   "dependencies": {
     "@nestjs/bullmq": "^11.0.5",
