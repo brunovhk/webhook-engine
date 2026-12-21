@@ -9,6 +9,8 @@ export const DEAD_LETTER_QUEUE = 'webhook-dlq';
 
 export interface DeliveryJob {
   deliveryId: string;
+  /** The retry budget the job was queued for; a replay changes it. */
+  retryBase?: number;
   /** When the rate limit slot reserved for this job opens (epoch ms). */
   slotAt?: number;
 }
@@ -39,7 +41,7 @@ export class DeliveryQueue {
     await this.queue.addBulk(
       deliveries.map((delivery) => ({
         name: 'deliver',
-        data: { deliveryId: delivery.id },
+        data: { deliveryId: delivery.id, retryBase: delivery.retryBase },
         opts: {
           jobId: jobId(delivery),
           attempts,

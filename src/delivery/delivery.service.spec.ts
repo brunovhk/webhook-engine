@@ -34,6 +34,7 @@ describe('DeliveryService target protection', () => {
       retryBase?: number;
       limit?: number;
       slotAt?: number;
+      jobRetryBase?: number;
     } = {},
   ): Promise<SendRequest | undefined> => {
     const delivery = {
@@ -79,7 +80,10 @@ describe('DeliveryService target protection', () => {
       { reserve, consume } as unknown as RateLimiterService,
     );
 
-    await service.deliver(delivery.id, overrides.slotAt);
+    await service.deliver(delivery.id, {
+      slotAt: overrides.slotAt,
+      retryBase: overrides.jobRetryBase,
+    });
     return send.mock.calls[0]?.[0];
   };
 
@@ -203,5 +207,16 @@ describe('DeliveryService target protection', () => {
     await deliver('development', false, 'http://localhost', { limit: 1 });
 
     expect(consume.mock.calls[0]?.[0]).toMatch(/^endpoint:[^:]+:sent$/);
+  });
+
+  it('ignores a job left over from before a replay', async () => {
+    const request = await deliver('development', false, 'http://localhost', {
+      attempts: 3,
+      retryBase: 3,
+      jobRetryBase: 0,
+    });
+
+    expect(request).toBeUndefined();
+    expect(deadLetter).not.toHaveBeenCalled();
   });
 });

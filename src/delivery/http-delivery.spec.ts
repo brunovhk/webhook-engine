@@ -113,6 +113,7 @@ describe('sendWebhook', () => {
 
       await expect(send(url, isPublicAddress)).resolves.toMatchObject({
         blocked: true,
+        latencyMs: null,
       });
       expect(hits).toBe(before);
     },

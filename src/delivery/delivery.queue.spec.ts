@@ -5,7 +5,10 @@ import { DeliveryJob, DeliveryQueue, jobId } from './delivery.queue';
 
 describe('DeliveryQueue', () => {
   it('gives every replay its own job id', async () => {
-    const addBulk = jest.fn<Promise<void>, [{ opts: { jobId: string } }[]]>();
+    const addBulk = jest.fn<
+      Promise<void>,
+      [{ data: unknown; opts: { jobId: string } }[]]
+    >();
     const queue = new DeliveryQueue(
       { addBulk } as unknown as Queue<DeliveryJob>,
       {} as unknown as Queue<DeliveryJob>,
@@ -20,6 +23,10 @@ describe('DeliveryQueue', () => {
     expect(addBulk.mock.calls[0]?.[0].map((job) => job.opts.jobId)).toEqual([
       'a',
       'a-r3',
+    ]);
+    expect(addBulk.mock.calls[0]?.[0].map((job) => job.data)).toEqual([
+      { deliveryId: 'a', retryBase: 0 },
+      { deliveryId: 'a', retryBase: 3 },
     ]);
     expect(jobId({ id: 'a', retryBase: 3 })).not.toContain(':');
   });

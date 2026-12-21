@@ -70,7 +70,7 @@ export function sendWebhook({
     return Promise.resolve({
       error: new BlockedAddressError().message,
       blocked: true,
-      latencyMs: elapsed(),
+      latencyMs: null,
     });
   }
 
@@ -89,6 +89,7 @@ export function sendWebhook({
       settled = true;
       clearTimeout(timer);
       const latencyMs = elapsed();
+      const blocked = failure instanceof BlockedAddressError;
 
       // Once a status line arrived it is the outcome, even if the body broke.
       if (statusCode !== undefined) {
@@ -104,8 +105,8 @@ export function sendWebhook({
         error: controller.signal.aborted
           ? `Timed out after ${timeoutMs}ms`
           : (failure?.message ?? 'Connection closed'),
-        blocked: failure instanceof BlockedAddressError,
-        latencyMs,
+        blocked,
+        latencyMs: blocked ? null : latencyMs,
       });
     };
 

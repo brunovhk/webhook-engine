@@ -44,19 +44,22 @@ export class WebhookDeliveryProcessor
   }
 
   async process(job: Job<DeliveryJob>, token?: string): Promise<void> {
-    const { deliveryId, slotAt } = job.data;
+    const { slotAt, ...data } = job.data;
     // A slot is good for one send: a retry has to book again.
     if (slotAt !== undefined) {
-      await job.updateData({ deliveryId });
+      await job.updateData(data);
     }
     try {
-      await this.deliveries.deliver(deliveryId, slotAt);
+      await this.deliveries.deliver(data.deliveryId, {
+        slotAt,
+        retryBase: data.retryBase,
+      });
     } catch (error: unknown) {
       if (!(error instanceof ThrottledDeliveryError)) {
         throw error;
       }
       const reserved = Date.now() + error.delayMs;
-      await job.updateData({ deliveryId, slotAt: reserved });
+      await job.updateData({ ...data, slotAt: reserved });
       // `DelayedError` tells BullMQ this was not a failed attempt.
       await job.moveToDelayed(reserved, token);
       throw new DelayedError();

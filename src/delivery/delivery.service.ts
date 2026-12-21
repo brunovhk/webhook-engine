@@ -70,14 +70,22 @@ export class DeliveryService {
   /**
    * Makes one delivery attempt. Throws `RetryableDeliveryError` when the job
    * must be retried and `ThrottledDeliveryError` when it must be postponed.
-   * Delivery is at-least-once. `slotAt` is the reserved rate limit slot.
+   * Delivery is at-least-once. `slotAt` is the reserved rate limit slot and
+   * `retryBase` the retry budget the job was queued for.
    */
-  async deliver(deliveryId: string, slotAt?: number): Promise<void> {
+  async deliver(
+    deliveryId: string,
+    { slotAt, retryBase }: { slotAt?: number; retryBase?: number } = {},
+  ): Promise<void> {
     const delivery = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
       include: { event: true, endpoint: true },
     });
     if (!delivery) {
+      return;
+    }
+    // A replay queued a new job, so this one must not send as well.
+    if (retryBase !== undefined && retryBase !== delivery.retryBase) {
       return;
     }
     if (delivery.status === 'DEAD_LETTERED') {
