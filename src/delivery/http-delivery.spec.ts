@@ -89,6 +89,13 @@ describe('sendWebhook', () => {
     expect(result.error).toContain('ECONNREFUSED');
   });
 
+  it('reports a host that cannot be resolved without sending anything', async () => {
+    const result = await send('http://webhook-engine.invalid/in', () => true);
+
+    expect(result.statusCode).toBeUndefined();
+    expect(result.error).toBeDefined();
+  });
+
   it.each(['127.0.0.1', 'localhost'])(
     'delivers to %s when every resolved address is allowed',
     async (host) => {
