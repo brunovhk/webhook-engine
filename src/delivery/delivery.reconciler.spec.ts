@@ -75,3 +75,44 @@ describe('DeliveryReconciler', () => {
     expect(findMany).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('DeliveryReconciler schedule', () => {
+  const findMany = jest.fn<Promise<QueuedDelivery[]>, [unknown]>();
+  const enqueue = jest.fn<Promise<void>, [readonly QueuedDelivery[]]>();
+  const reconciler = new DeliveryReconciler(
+    { delivery: { findMany } } as unknown as PrismaService,
+    { enqueue } as unknown as DeliveryQueue,
+  );
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    reconciler.onModuleDestroy();
+    jest.useRealTimers();
+  });
+
+  it('reconciles on every interval until the module is destroyed', async () => {
+    findMany.mockResolvedValue([]);
+
+    reconciler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS * 2);
+    expect(findMany).toHaveBeenCalledTimes(2);
+
+    reconciler.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS * 2);
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('survives a failed run and tries again on the next interval', async () => {
+    findMany.mockRejectedValueOnce(new Error('database is down'));
+    findMany.mockResolvedValue([]);
+
+    reconciler.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS * 2);
+
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
+});

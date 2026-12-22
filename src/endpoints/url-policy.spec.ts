@@ -59,6 +59,12 @@ describe('assertAllowedTargetUrl', () => {
     ).rejects.toThrow('could not be resolved');
   });
 
+  it('resolves the host itself when no resolver is given', async () => {
+    await expect(
+      check('http://localhost/in', { resolveHost: undefined }),
+    ).rejects.toThrow('public address');
+  });
+
   it('allows local targets outside production', async () => {
     await expect(
       check('http://localhost:4000', { production: false }),
