@@ -477,6 +477,20 @@ describe('Event delivery (e2e)', () => {
     expect(attempts.map((a) => a.attemptNumber)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(attempts.at(-1)?.status).toBe('SUCCESS');
 
+    const last = await get(`/events/${id}/attempts?limit=3&page=3`).expect(200);
+    const lastPage = last.body as {
+      attempts: { attemptNumber: number }[];
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    };
+    expect(lastPage.attempts.map((a) => a.attemptNumber)).toEqual([7]);
+    expect(lastPage.meta).toEqual({
+      page: 3,
+      limit: 3,
+      total: 7,
+      totalPages: 3,
+    });
+    await get(`/events/${id}/attempts?limit=0`).expect(400);
+
     const metrics = await get('/metrics/summary').expect(200);
     expect(metrics.body).toMatchObject({
       deliveries: { total: 1, succeeded: 1 },

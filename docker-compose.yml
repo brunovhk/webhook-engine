@@ -27,6 +27,10 @@ services:
   api:
     <<: *app
     command: sh -c "node_modules/.bin/prisma migrate deploy && exec node dist/main.js"
+    environment:
+      <<: *app-env
+      # Read only by `prisma db seed`, which runs inside this container.
+      SEED_API_KEY: ${SEED_API_KEY:-}
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:

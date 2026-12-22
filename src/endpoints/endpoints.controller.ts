@@ -18,6 +18,7 @@ import {
   ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
+import { ApiError } from '../common/api-error';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentTenant } from '../auth/current-tenant.decorator';
 import { CreateEndpointDto } from './dto/create-endpoint.dto';
@@ -34,7 +35,7 @@ import { ProtectedDemoGuard } from './protected-demo.guard';
 
 @ApiTags('endpoints')
 @ApiSecurity('api-key')
-@ApiResponse({ status: HttpStatus.UNAUTHORIZED })
+@ApiError(HttpStatus.UNAUTHORIZED)
 @Controller('endpoints')
 @UseGuards(AuthGuard)
 export class EndpointsController {
@@ -46,7 +47,7 @@ export class EndpointsController {
     status: HttpStatus.CREATED,
     type: EndpointWithSecretResponseDto,
   })
-  @ApiResponse({ status: HttpStatus.BAD_REQUEST })
+  @ApiError(HttpStatus.BAD_REQUEST)
   create(
     @CurrentTenant() tenantId: string,
     @Body() dto: CreateEndpointDto,
@@ -56,6 +57,7 @@ export class EndpointsController {
 
   @Get()
   @ApiOperation({ summary: 'List webhook endpoints' })
+  @ApiError(HttpStatus.BAD_REQUEST)
   @ApiResponse({ status: HttpStatus.OK, type: EndpointListResponseDto })
   findAll(
     @CurrentTenant() tenantId: string,
@@ -66,8 +68,9 @@ export class EndpointsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a webhook endpoint' })
+  @ApiError(HttpStatus.BAD_REQUEST)
   @ApiResponse({ status: HttpStatus.OK, type: EndpointResponseDto })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND })
+  @ApiError(HttpStatus.NOT_FOUND)
   findOne(
     @CurrentTenant() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -78,9 +81,10 @@ export class EndpointsController {
   @Patch(':id')
   @UseGuards(ProtectedDemoGuard)
   @ApiOperation({ summary: 'Update a webhook endpoint' })
+  @ApiError(HttpStatus.BAD_REQUEST)
   @ApiResponse({ status: HttpStatus.OK, type: EndpointResponseDto })
-  @ApiResponse({ status: HttpStatus.FORBIDDEN })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND })
+  @ApiError(HttpStatus.FORBIDDEN)
+  @ApiError(HttpStatus.NOT_FOUND)
   update(
     @CurrentTenant() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -93,9 +97,10 @@ export class EndpointsController {
   @UseGuards(ProtectedDemoGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete an endpoint, keeping its history' })
+  @ApiError(HttpStatus.BAD_REQUEST)
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  @ApiResponse({ status: HttpStatus.FORBIDDEN })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND })
+  @ApiError(HttpStatus.FORBIDDEN)
+  @ApiError(HttpStatus.NOT_FOUND)
   remove(
     @CurrentTenant() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -107,10 +112,11 @@ export class EndpointsController {
   @UseGuards(ProtectedDemoGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate the signing secret' })
+  @ApiError(HttpStatus.BAD_REQUEST)
   @ApiResponse({ status: HttpStatus.OK, type: EndpointWithSecretResponseDto })
-  @ApiResponse({ status: HttpStatus.FORBIDDEN })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND })
-  @ApiResponse({ status: HttpStatus.CONFLICT })
+  @ApiError(HttpStatus.FORBIDDEN)
+  @ApiError(HttpStatus.NOT_FOUND)
+  @ApiError(HttpStatus.CONFLICT)
   rotateSecret(
     @CurrentTenant() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,

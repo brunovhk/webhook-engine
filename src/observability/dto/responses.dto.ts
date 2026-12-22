@@ -89,6 +89,9 @@ export class EventAttemptsResponseDto {
 
   @ApiProperty({ type: [EventAttemptDto] })
   attempts!: EventAttemptDto[];
+
+  @ApiProperty({ type: PageMetaDto })
+  meta!: PageMetaDto;
 }
 
 export class DeadLetterDto {

@@ -1,11 +1,11 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Express } from 'express';
 import cookieParser from 'cookie-parser';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { Env } from './config/env';
+import { setupDocs } from './docs';
 
 export function configureApp(app: INestApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
@@ -29,14 +29,4 @@ export function configureApp(app: INestApplication): void {
   });
   app.enableShutdownHooks();
   setupDocs(app);
-}
-
-function setupDocs(app: INestApplication): void {
-  const options = new DocumentBuilder()
-    .setTitle('Webhook Engine')
-    .addApiKey({ type: 'apiKey', in: 'header', name: 'X-API-Key' }, 'api-key')
-    .build();
-  SwaggerModule.setup('docs', app, () =>
-    SwaggerModule.createDocument(app, options),
-  );
 }

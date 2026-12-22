@@ -65,6 +65,10 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
+      - name: Check that the ERD in the README is current
+        run: |
+          npm run docs:erd
+          git diff --exit-code -- prisma/ERD.md README.md
       - run: npm run lint
       - run: npm run typecheck
       - name: Unit tests with coverage
@@ -72,6 +76,25 @@ jobs:
       - name: E2E tests with coverage
         run: npm run test:e2e:cov
       - run: npm run build
+
+      - name: Send unit test coverage to Codecov
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+          disable_search: true
+          flags: unit
+          # Not set up yet, or a fork without access to the token: do not fail.
+          fail_ci_if_error: false
+
+      - name: Send end-to-end coverage to Codecov
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/e2e/lcov.info
+          disable_search: true
+          flags: e2e
+          fail_ci_if_error: false
 
       - name: Upload coverage
         if: always()

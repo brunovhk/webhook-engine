@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { Env } from '../config/env';
+import { clientKey } from './client-key';
 import { enforcePerMinute } from './enforce-rate-limit';
 import { RateLimiterService } from './rate-limiter.service';
 
@@ -17,7 +18,7 @@ export class DemoSessionRateLimitGuard implements CanActivate {
     await enforcePerMinute(
       this.limiter,
       http.getResponse<Response>(),
-      `demo-session:${http.getRequest<Request>().ip}`,
+      `demo-session:${clientKey(http.getRequest<Request>().ip)}`,
       this.config.get('DEMO_SESSION_RATE_LIMIT_PER_MINUTE', { infer: true }),
     );
     return true;
