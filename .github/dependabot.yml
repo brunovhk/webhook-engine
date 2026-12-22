@@ -9,12 +9,20 @@ updates:
       actions:
         patterns: ['*']
 
+  # Major versions are upgraded on purpose, in their own tested change, so they
+  # are not proposed here. Security updates are not affected by `ignore`.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
     groups:
+      # Every @nestjs package moves together, so versions never get mixed.
+      nestjs:
+        patterns: ['@nestjs/*']
       minor-and-patch:
         update-types: [minor, patch]
 
@@ -22,3 +30,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
