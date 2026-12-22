@@ -13,16 +13,17 @@
     "!src/**/*.module.ts",
     "!src/generated/**",
     "!src/main.ts",
+    "!src/seed/seed.ts",
     "!src/worker.ts",
     "!src/cli/**"
   ],
   "coverageDirectory": "<rootDir>/coverage/e2e",
   "coverageThreshold": {
     "global": {
-      "statements": 90,
-      "branches": 65,
-      "functions": 85,
-      "lines": 90
+      "statements": 91,
+      "branches": 71,
+      "functions": 88,
+      "lines": 91
     }
   }
 }
