@@ -82,6 +82,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/lcov.info
+          disable_search: true
           flags: unit
           # Not set up yet, or a fork without access to the token: do not fail.
           fail_ci_if_error: false
@@ -91,6 +92,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/e2e/lcov.info
+          disable_search: true
           flags: e2e
           fail_ci_if_error: false
 
